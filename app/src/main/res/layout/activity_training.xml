@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="4dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <LinearLayout style="@style/Tile" android:layout_weight="1.25">
+            <TextView style="@style/TileLabel" android:text="ČAS" />
+            <TextView android:id="@+id/tElapsed" style="@style/TileBig" android:text="0:00" />
+            <TextView android:id="@+id/tRemain" style="@style/TileSmall" android:text="še 0:00" />
+        </LinearLayout>
+        <LinearLayout style="@style/Tile" android:layout_weight="1.35">
+            <TextView android:id="@+id/tSegName" style="@style/TileLabel" android:text="BLOK" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/tSegLeft" style="@style/TileBig" android:text="0:00" />
+            <TextView android:id="@+id/tNext" style="@style/TileSmall" android:text="" />
+        </LinearLayout>
+        <LinearLayout style="@style/Tile">
+            <TextView style="@style/TileLabel" android:text="MOČ W" />
+            <TextView android:id="@+id/tPower" style="@style/TileBig" android:text="–" />
+            <TextView android:id="@+id/tPowerTarget" style="@style/TileSmall" android:text="cilj –" />
+        </LinearLayout>
+        <LinearLayout style="@style/Tile">
+            <TextView style="@style/TileLabel" android:text="KADENCA" />
+            <TextView android:id="@+id/tCad" style="@style/TileBig" android:text="–" />
+            <TextView android:id="@+id/tCadTarget" style="@style/TileSmall" android:text="cilj –" />
+        </LinearLayout>
+        <LinearLayout style="@style/Tile">
+            <TextView style="@style/TileLabel" android:text="SRČNI UTRIP" />
+            <TextView android:id="@+id/tHr" style="@style/TileBig" android:text="–" android:textColor="#FFFF4D6D" />
+            <TextView android:id="@+id/tHrInfo" style="@style/TileSmall" android:text="" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:layout_marginTop="2dp">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="◀ − prepočasi"
+            android:textColor="#99FFFFFF" android:textSize="14sp" />
+        <TextView android:id="@+id/tCue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=""
+            android:textColor="#FFFFFFFF" android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="prehitro + ▶"
+            android:gravity="end" android:textColor="#99FFFFFF" android:textSize="14sp" />
+    </LinearLayout>
+    <si.uzorcic.trenazer.ui.CadenceBarView android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="40dp"
+        android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginTop="2dp" />
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+        <si.uzorcic.trenazer.ui.ProfileChartView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="match_parent" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end" android:orientation="horizontal">
+            <TextView android:id="@+id/tStatus" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFF2C94C" android:textSize="13sp" android:layout_marginEnd="8dp" android:layout_gravity="center_vertical" />
+            <Button android:id="@+id/bPause" android:layout_width="wrap_content" android:layout_height="44dp" android:text="Pavza" />
+            <Button android:id="@+id/bStop" android:layout_width="wrap_content" android:layout_height="44dp" android:text="Konec" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

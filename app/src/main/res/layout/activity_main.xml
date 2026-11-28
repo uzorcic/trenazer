@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:padding="10dp">
+
+    <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingEnd="12dp">
+            <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Trenažer" android:textColor="#FFFFFFFF" android:textSize="22sp" android:textStyle="bold" />
+
+            <TextView style="@style/H" android:text="NAPRAVE" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/trainerStatus" style="@style/Txt" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:text="Trenažer: ni izbran" />
+                <Button android:id="@+id/scanTrainer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Poišči" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/hrStatus" style="@style/Txt" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:text="Srčni utrip: ni izbran" />
+                <Button android:id="@+id/scanHr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Poišči" />
+            </LinearLayout>
+
+            <TextView style="@style/H" android:text="NASTAVITVE" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView style="@style/Txt" android:layout_width="130dp" android:layout_height="wrap_content" android:text="FTP (W)" />
+                <EditText android:id="@+id/ftp" style="@style/Txt" android:layout_width="90dp" android:layout_height="wrap_content"
+                    android:inputType="number" android:maxLength="4" android:imeOptions="actionDone" android:selectAllOnFocus="true" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView style="@style/Txt" android:layout_width="130dp" android:layout_height="wrap_content" android:text="Max. utrip" />
+                <EditText android:id="@+id/maxHr" style="@style/Txt" android:layout_width="90dp" android:layout_height="wrap_content"
+                    android:inputType="number" android:maxLength="3" android:imeOptions="actionDone" android:selectAllOnFocus="true" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#88FFFFFF" android:textSize="12sp"
+                android:text="FTP = moč, ki jo zdržiš ~1 uro. Če ne veš: ~2,5 W/kg za rekreativca. Max. utrip ≈ 220 − starost." />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3" android:orientation="vertical">
+        <TextView android:id="@+id/durLabel" style="@style/H" android:layout_marginTop="0dp" android:text="TRAJANJE: 45 min" />
+        <SeekBar android:id="@+id/duration" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="21" />
+
+                <RadioGroup android:id="@+id/mode" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/modePower" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Intenzivnost   " />
+            <RadioButton android:id="@+id/modeHr" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Srčna cona" />
+        </RadioGroup>
+        <RadioGroup android:id="@+id/intensity" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/iL" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Lahka   " />
+            <RadioButton android:id="@+id/iZ" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Zmerna   " />
+            <RadioButton android:id="@+id/iT" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Težka" />
+        </RadioGroup>
+        <RadioGroup android:id="@+id/zone" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone">
+            <RadioButton android:id="@+id/z1" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Z1  " />
+            <RadioButton android:id="@+id/z2" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Z2  " />
+            <RadioButton android:id="@+id/z3" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Z3  " />
+            <RadioButton android:id="@+id/z4" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Z4  " />
+            <RadioButton android:id="@+id/z5" style="@style/Txt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Z5" />
+        </RadioGroup>
+        <TextView android:id="@+id/desc" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#BBFFFFFF" android:textSize="12sp" android:maxLines="3" />
+        <si.uzorcic.trenazer.ui.ProfileChartView android:id="@+id/preview" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" />
+        <Button android:id="@+id/start" android:layout_width="match_parent" android:layout_height="50dp"
+            android:text="ZAČNI TRENING" android:textSize="18sp" android:textStyle="bold"
+            android:backgroundTint="#FF27AE60" android:textColor="#FFFFFFFF" />
+    </LinearLayout>
+</LinearLayout>

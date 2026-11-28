@@ -1,0 +1,47 @@
+# Trenažer
+
+Zelo preprosta Android aplikacija (slovenski vmesnik, ležeči način) za trening na pametnem trenažerju
+**Elite Suito-T** prek Bluetooth LE (FTMS, način ERG) in z neobveznim BLE merilnikom srčnega utripa.
+
+- Android 5.0+ (minSdk 21, targetSdk 28), nativni Kotlin, brez knjižnic (APK ≈ 60 KB).
+- Brez računov, brez oblaka.
+
+## Uporaba
+1. **Poišči** trenažer (pedaliraj, da se zbudi) in po želji merilnik utripa. Napravi se zapomnita in samodejno
+   povežeta (tudi po izpadu).
+2. Nastavi **FTP** (W) in **max. utrip**, izberi **trajanje** (15–120 min) in **intenzivnost** (Lahka/Zmerna/Težka)
+   ali – če je merilnik utripa povezan – **srčno cono** Z1–Z5.
+3. **Začni trening.** Aplikacija nastavlja moč trenažerja (ERG) po načrtu in predpisuje kadenco.
+   Vodoravni indikator kaže odstopanje kadence: levo (−) prepočasi, desno (+) prehitro; zeleno = v predpisanem
+   območju (±3 rpm), rumeno ≤ 8 rpm, rdeče več. Graf spodaj kaže celoten trening (čas × intenzivnost),
+   preteklost (izmerjena moč belo, utrip rdeče) in prihodnost.
+
+## Struktura treningov
+Vsi treningi: **7 min ogrevanja** (45→60 % FTP @ 85–90, 65 % @ 88–95, 1 min hitrega vrtenja 100–105, 70 %),
+na koncu **ohlajanje** 5 min (3 min pri treningih < 25 min) 55→40 %.
+- **Lahka:** vzdržljivost 66–70 % FTP @ 85–95; izmenično bloki nizke kadence (70–75 rpm) in 1-min hitro vrtenje (100–110).
+- **Zmerna:** 2 min tempo, nato bloki 8 min sweet spot 89 % @ 85–95 (vsak 3. blok moč pri nizki kadenci 85 % @ 65–75)
+  s 4 min počitka @ 55 %; ostanek tempo 80 %.
+- **Težka:** priprava 75 %, nato do 6× 4 min @ 106 % @ 90–100 / 4 min @ 50 %; pri daljših še 10× 30/30 s @ 120 %.
+  Kratki treningi (glavni del < 16 min): 30/30 s @ 115 %.
+- **Srčna cona:** ogrevanje kot zgoraj, glavni del uravnava moč (počasen regulator), vsakih ~10 min 1 min hitrega vrtenja.
+
+## Regulacija
+- **Srčna cona:** cilj = sredina cone. Integralni regulator: dP/dt = 0,06 W/s na 1 utrip napake, omejeno na
+  ±0,5 W/s (5 W/10 s); znotraj cone ×0,3 (mrtvo območje); > 5 utripov nad cono do −2 W/s.
+  Meje 35–125 % FTP. Brez signala utripa moč obstane.
+- **Pomoč pri kadenci:** v ERG je pri prenizki kadenci upor zelo velik. Če je kadenca > 8 rpm pod območjem dlje kot 8 s,
+  aplikacija zniža moč za 1 %/s do največ −10 %; ko je kadenca spet v območju, se moč vrne (0,5 %/s).
+  Previsoka kadenca moči ne spreminja.
+
+## Zmogljivost
+Branje BLE poteka na lastni niti brez alokacij; zaslon se osvežuje 4×/s, besedilo samo ob spremembi;
+graf je v strojni plasti in se izriše le, ko se kaj spremeni (≈1×/s), meritve se dodajajo inkrementalno.
+
+## Razvoj
+```
+./gradlew testDebugUnitTest assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+# skriti demo (simulirani senzorji): dolg pritisk na naslov "Trenažer" ali
+adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 30] [-e hr 1]
+```
