@@ -45,6 +45,8 @@ object Parsers {
         return if (f and 0x01 != 0) { if (b.size < 3) -1 else u16(b, 1) } else u8(b, 1)
     }
 
+    fun hex(b: ByteArray): String { val sb = StringBuilder(); for (x in b) { if (sb.isNotEmpty()) sb.append(' '); sb.append(String.format("%02X", x.toInt() and 0xFF)) }; return sb.toString() }
+
     /** Battery Level 0x2A19 -> 0..100 or -1. */
     fun batteryLevel(b: ByteArray): Int = if (b.isEmpty()) -1 else (b[0].toInt() and 0xFF).let { if (it > 100) -1 else it }
 

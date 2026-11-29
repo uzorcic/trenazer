@@ -69,6 +69,9 @@ class BatteryTest {
         assertEquals(100, Parsers.batteryLevel(byteArrayOf(100)))
         assertEquals(-1, Parsers.batteryLevel(byteArrayOf(0xC8.toByte())))
         assertEquals(-1, Parsers.batteryLevel(ByteArray(0)))
+        assertEquals(49, Parsers.batteryLevel(byteArrayOf(0x31)))
+        assertEquals(80, Parsers.batteryLevel(byteArrayOf(0x50, 0x00))) // only the first byte counts
+        assertEquals("31 FF", Parsers.hex(byteArrayOf(0x31, 0xFF.toByte())))
     }
 
     @Test fun disconnectStatusNames() {

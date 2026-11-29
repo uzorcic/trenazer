@@ -342,7 +342,7 @@ class GattLink(
             if (c.uuid == Uuids.BATTERY && status == BluetoothGatt.GATT_SUCCESS && v != null) {
                 val b = Parsers.batteryLevel(v)
                 setBattery(b)
-                BleLog.line("$tag battery $b %")
+                BleLog.line("$tag battery $b % (read, raw ${Parsers.hex(v)}, ${c.service.uuid.toString().substring(4, 8)}/${c.uuid.toString().substring(4, 8)} handle ${c.instanceId})")
             }
             handler.post { opDone() }
         }
@@ -369,7 +369,7 @@ class GattLink(
                     BleLog.packet("2A37", v, "hr=$h")
                     if (h > 0) { Live.hr = h; Live.hrAt = now }
                 }
-                Uuids.BATTERY -> { val b = Parsers.batteryLevel(v); setBattery(b); BleLog.line("$tag battery $b % (notify)") }
+                Uuids.BATTERY -> { val b = Parsers.batteryLevel(v); setBattery(b); BleLog.line("$tag battery $b % (notify, raw ${Parsers.hex(v)})") }
                 Uuids.CP_MEAS -> {
                     val p = Parsers.cyclingPower(v, crank)
                     BleLog.packet("2A63", v, "pow=$p crankCad=${crank.cadence}")
