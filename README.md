@@ -66,6 +66,10 @@ adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 3
 - HR watchdog: če 10 s ni podatkov o utripu, aplikacija znova vklopi obvestila. Če jih še vedno ni, se poveže znova; trening teče naprej.
 - Diagnostika (adb): `am start -n si.uzorcic.trenazer/.ui.MainActivity -e diag hronly` (samo HR), `-e hrprio 0|1|2` (prioriteta povezave HR), `-e hrauto 1` (autoConnect).
 
+## Licenca
+Copyright © 2026 Uroš Zorčič. Koda je objavljena pod licenco **GNU GPL v3.0** (glej [LICENSE](LICENSE)):
+uporaba, spreminjanje in deljenje so dovoljeni, predelane različice pa morajo ostati odprte pod GPL-3.0.
+
 ## English
 
 Very simple Android app (Slovenian UI, landscape) for indoor training on an **Elite Suito-T** smart trainer over
@@ -77,4 +81,4 @@ HR-zone power controller, auto-reconnect. Android 5.0+, plain Kotlin, no depende
 - **Install:** download the APK from [Releases](https://github.com/uzorcic/trenazer/releases) (signed with a debug key)
   and pair sensors inside the app, not in system Bluetooth settings.
 - **Build:** JDK 17 + Android SDK 34, then `./gradlew testDebugUnitTest assembleRelease`.
-- No license has been chosen yet: all rights reserved by the author unless stated otherwise.
+- **License:** GNU General Public License v3.0 (GPL-3.0), see [LICENSE](LICENSE).
