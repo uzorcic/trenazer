@@ -51,6 +51,7 @@ class TrainingActivity : Activity() {
     private var sPower = Int.MIN_VALUE; private var sTarget = -1; private var sCad = Int.MIN_VALUE; private var sCadT = -1
     private var sHr = Int.MIN_VALUE; private var sCue = -9; private var sStatus: String? = null; private var sHrInfo = -9
     private var lastRec = 0
+    private var lastTrace = -5
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -187,6 +188,11 @@ class TrainingActivity : Activity() {
             else -> ""
         }
         if (status != sStatus) { sStatus = status; tStatus.text = status }
+        // diagnostic trace of what the screen shows (every 5 s)
+        if (e - lastTrace >= 5) {
+            lastTrace = e
+            si.uzorcic.trenazer.ble.BleLog.line("ui t=$e pow=$power target=${session.targetW} cad=${if (has) Math.round(cadEma) else -1} range=${seg.cadLo}-${seg.cadHi} barDev=${Math.round(dev)} lvl=$lvl")
+        }
     }
 
     private fun beep() { try { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 200) } catch (_: Exception) {} }

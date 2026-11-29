@@ -86,6 +86,7 @@ class GattLink(
     private var controlReady = false
 
     private sealed class Op {
+        var retries = 0
         class Notify(val c: BluetoothGattCharacteristic, val indicate: Boolean) : Op()
         class Write(val c: BluetoothGattCharacteristic, val data: ByteArray, val isPower: Boolean = false) : Op()
     }
@@ -138,10 +139,27 @@ class GattLink(
     }
 
     private fun closeInternal() {
-        handler.removeCallbacks(reconnect)
+        handler.removeCallbacks(reconnect); handler.removeCallbacks(watchdog)
         ops.clear(); busy = false; cp = null; controlReady = false; lastSentPower = -1
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
+    }
+
+    private var lastResub = 0L
+    /** If a connected trainer sends no data for 6 s, enable its notifications again. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val g = gatt ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (now - Live.trainerDataAt > 6000 && now - lastResub > 6000) {
+                lastResub = now
+                BleLog.line("$tag no data for 6 s, re-enabling notifications")
+                g.getService(Uuids.FTMS)?.getCharacteristic(Uuids.BIKE_DATA)?.let { enqueue(Op.Notify(it, false)) }
+                g.getService(Uuids.CPS)?.getCharacteristic(Uuids.CP_MEAS)?.let { enqueue(Op.Notify(it, false)) }
+                g.getService(Uuids.CSC)?.getCharacteristic(Uuids.CSC_MEAS)?.let { enqueue(Op.Notify(it, false)) }
+            }
+            handler.postDelayed(this, 3000)
+        }
     }
 
     private val reconnect = Runnable { if (wanted && gatt == null) openInternal() }
@@ -173,7 +191,11 @@ class GattLink(
                 g.writeCharacteristic(op.c)
             }
         }
-        if (!ok) { busy = false; Log.w(tag, "op failed to start"); handler.post { pump() } }
+        if (!ok) {
+            busy = false
+            if (op.retries < 3) { op.retries++; ops.addFirst(op); BleLog.line("$tag op start failed, retry ${op.retries}"); handler.postDelayed({ pump() }, 300) }
+            else { BleLog.line("$tag op dropped after retries"); handler.post { pump() } }
+        }
         else handler.postDelayed(opTimeout, 3000)
     }
 
@@ -215,6 +237,7 @@ class GattLink(
             g.getService(Uuids.HRS)?.getCharacteristic(Uuids.HR_MEAS)?.let { enqueue(Op.Notify(it, false)) }
         }
         setState(LinkState.READY)
+        if (isTrainer) { lastResub = SystemClock.elapsedRealtime(); handler.removeCallbacks(watchdog); handler.postDelayed(watchdog, 6000) }
         // Some trainers do not indicate control-point responses: assume control after a short delay.
         if (isTrainer && cp != null) handler.postDelayed({ if (gatt === g && !controlReady) { controlReady = true; maybeSendPower(true) } }, 2500)
     }
@@ -239,7 +262,10 @@ class GattLink(
             handler.post { if (g === gatt) { if (status == BluetoothGatt.GATT_SUCCESS) onReady(g) else { closeInternal(); scheduleReconnect() } } }
         }
 
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { handler.post { opDone() } }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            BleLog.line("$tag CCCD ${d.characteristic.uuid.toString().substring(4, 8)} status=$status")
+            handler.post { opDone() }
+        }
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { handler.post { opDone() } }
 
         // Called on a binder thread: parse in place, no UI work, minimal allocation.
