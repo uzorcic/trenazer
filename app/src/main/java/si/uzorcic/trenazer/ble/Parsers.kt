@@ -83,7 +83,7 @@ object Parsers {
                 val dr = (revs - lastRevs) and 0xFFFF
                 val dt = (time - lastTime) and 0xFFFF
                 if (dr > 0 && dt > 0) { cadence = dr * 60f * 1024f / dt; staleCount = 0 }
-                else if (++staleCount >= 3) cadence = 0f
+                else if (dr == 0 && ++staleCount >= 8) cadence = 0f // ~2 s without a new crank event at 4 Hz
             }
             lastRevs = revs; lastTime = time
         }

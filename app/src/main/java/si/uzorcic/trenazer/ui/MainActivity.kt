@@ -135,9 +135,15 @@ class MainActivity : Activity() {
     private val statusTick = object : Runnable {
         override fun run() {
             val ts = Live.trainerState; val hs = Live.hrState; val hrA = hrAvailable()
-            if (ts != lastTrainerState) {
+            if (ts != lastTrainerState || ts == LinkState.READY) {
                 lastTrainerState = ts
-                trainerStatus.text = "Trenažer: ${prefs.trainerName ?: "ni izbran"}" + if (prefs.trainerAddr != null) " – ${ts.label}" else ""
+                var t = "Trenažer: ${prefs.trainerName ?: "ni izbran"}" + if (prefs.trainerAddr != null) " – ${ts.label}" else ""
+                if (ts == LinkState.READY) {
+                    // live diagnostics: which services deliver what
+                    val fresh = Live.freshTrainer()
+                    t += "\n${Live.sources}" + if (fresh) " · ${Live.power} W · ${if (Live.cadence >= 0) Math.round(Live.cadence).toString() else "–"} rpm" else " · ni podatkov"
+                }
+                trainerStatus.text = t
             }
             if (hs != lastHrState) {
                 lastHrState = hs

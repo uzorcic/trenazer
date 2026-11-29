@@ -35,3 +35,30 @@ class ParsersTest {
         assertArrayEquals(b(0x05, 0x04, 0x01), cmd)
     }
 }
+
+class CadenceSourceTest {
+    private fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+
+    @Test fun crankCadenceFromCyclingPower() {
+        val c = Parsers.CrankState()
+        // flags 0x0020 crank data present; power 200 W; revs 100 @ t=0, then 101 @ t=683/1024 s (~90 rpm)
+        assertEquals(200, Parsers.cyclingPower(b(0x20, 0x00, 0xC8, 0x00, 100, 0, 0, 0), c))
+        Parsers.cyclingPower(b(0x20, 0x00, 0xC8, 0x00, 101, 0, 0xAB, 0x02), c)
+        assertEquals(90f, c.cadence, 0.2f)
+        // a few repeated packets without a new revolution keep the value (no flicker to 0)
+        repeat(3) { Parsers.cyclingPower(b(0x20, 0x00, 0xC8, 0x00, 101, 0, 0xAB, 0x02), c) }
+        assertEquals(90f, c.cadence, 0.2f)
+        repeat(8) { Parsers.cyclingPower(b(0x20, 0x00, 0x00, 0x00, 101, 0, 0xAB, 0x02), c) }
+        assertEquals(0f, c.cadence, 0f)
+    }
+
+    @Test fun effectiveCadencePrefersNonZeroFtmsElseCrank() {
+        val L = si.uzorcic.trenazer.ble.Live
+        L.cadence = -1f; L.ftmsCadAt = 0; L.crankAt = 0
+        val now = 100_000L
+        L.ftmsCadence = 0f; L.ftmsCadAt = now; L.crankCadence = 88f; L.crankAt = now
+        L.updateCadence(now); assertEquals(88f, L.cadence, 0f)
+        L.ftmsCadence = 92f; L.updateCadence(now); assertEquals(92f, L.cadence, 0f)
+        L.ftmsCadAt = 0; L.updateCadence(now); assertEquals(88f, L.cadence, 0f)
+    }
+}

@@ -26,6 +26,25 @@ object Live {
     @Volatile var trainerState = LinkState.NONE
     @Volatile var hrState = LinkState.NONE
     @Volatile var ergAvailable = false
+    // per-source diagnostics (shown on the main screen)
+    @Volatile var ftmsCadence = -1f
+    @Volatile var ftmsCadAt = 0L
+    @Volatile var crankCadence = -1f
+    @Volatile var crankAt = 0L
+    @Volatile var ftmsPowerAt = 0L
+    @Volatile var sources = ""
+
+    /** Effective cadence: FTMS cadence if it is reported and non-zero, otherwise crank-derived (CPS/CSC). */
+    fun updateCadence(now: Long) {
+        val ftmsFresh = now - ftmsCadAt < 3000
+        val crankFresh = now - crankAt < 3000
+        cadence = when {
+            ftmsFresh && ftmsCadence > 0f -> ftmsCadence
+            crankFresh && crankCadence >= 0f -> crankCadence
+            ftmsFresh -> ftmsCadence
+            else -> cadence
+        }
+    }
 
     fun freshTrainer(now: Long = SystemClock.elapsedRealtime()) = now - trainerDataAt < 4000
     fun freshHr(now: Long = SystemClock.elapsedRealtime()) = now - hrAt < 5000
@@ -60,6 +79,7 @@ class GattLink(
     private var cp: BluetoothGattCharacteristic? = null
     private val bike = Parsers.BikeData()
     private val crank = Parsers.CrankState()
+    private val crank2 = Parsers.CrankState()
     private var pendingPower = -1
     private var lastSentPower = -1
     private var lastSentAt = 0L
@@ -161,9 +181,18 @@ class GattLink(
     private fun opDone() { handler.removeCallbacks(opTimeout); busy = false; pump() }
 
     private fun onReady(g: BluetoothGatt) {
+        BleLog.connectedAt = SystemClock.elapsedRealtime()
+        val sb = StringBuilder("services ${address}:")
+        for (sv in g.services) {
+            sb.append("\n  svc ").append(sv.uuid.toString().substring(4, 8))
+            for (c in sv.characteristics) sb.append(" [").append(c.uuid.toString().substring(4, 8)).append(" p=").append(Integer.toHexString(c.properties)).append(']')
+        }
+        BleLog.line(sb.toString())
         if (isTrainer) {
             val ftms = g.getService(Uuids.FTMS)
+            val src = StringBuilder()
             if (ftms != null) {
+                src.append("FTMS")
                 ftms.getCharacteristic(Uuids.BIKE_DATA)?.let { enqueue(Op.Notify(it, false)) }
                 ftms.getCharacteristic(Uuids.FTMS_STATUS)?.let { enqueue(Op.Notify(it, false)) }
                 val c = ftms.getCharacteristic(Uuids.FTMS_CP)
@@ -174,13 +203,14 @@ class GattLink(
                     enqueue(Op.Write(c, byteArrayOf(Parsers.OP_START)))
                 }
                 Live.ergAvailable = c != null
-            } else {
-                Live.ergAvailable = false
-                val cps = g.getService(Uuids.CPS)?.getCharacteristic(Uuids.CP_MEAS)
-                val csc = g.getService(Uuids.CSC)?.getCharacteristic(Uuids.CSC_MEAS)
-                if (cps != null) enqueue(Op.Notify(cps, false))
-                if (csc != null) enqueue(Op.Notify(csc, false))
-            }
+            } else Live.ergAvailable = false
+            // Cadence may come only via crank data (Cycling Power / CSC): subscribe in parallel.
+            val cps = g.getService(Uuids.CPS)?.getCharacteristic(Uuids.CP_MEAS)
+            val csc = g.getService(Uuids.CSC)?.getCharacteristic(Uuids.CSC_MEAS)
+            if (cps != null) { enqueue(Op.Notify(cps, false)); src.append(" CPS") }
+            if (csc != null) { enqueue(Op.Notify(csc, false)); src.append(" CSC") }
+            Live.sources = src.toString()
+            BleLog.line("trainer sources: $src erg=${Live.ergAvailable}")
         } else {
             g.getService(Uuids.HRS)?.getCharacteristic(Uuids.HR_MEAS)?.let { enqueue(Op.Notify(it, false)) }
         }
@@ -194,10 +224,10 @@ class GattLink(
             handler.post {
                 if (g !== gatt) return@post
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    Log.i(tag, "connected, discovering")
+                    BleLog.line("$tag connected $address, discovering")
                     g.discoverServices()
                 } else {
-                    Log.i(tag, "disconnected status=$status")
+                    BleLog.line("$tag disconnected status=$status")
                     closeInternal()
                     setState(if (wanted) LinkState.LOST else LinkState.NONE)
                     scheduleReconnect()
@@ -217,15 +247,33 @@ class GattLink(
             val v = c.value ?: return
             val now = SystemClock.elapsedRealtime()
             when (c.uuid) {
-                Uuids.BIKE_DATA -> if (Parsers.indoorBikeData(v, bike)) {
-                    if (bike.cadence >= 0) Live.cadence = bike.cadence
-                    if (bike.power >= 0) Live.power = bike.power
-                    if (bike.speedKmh >= 0) Live.speedKmh = bike.speedKmh
-                    Live.trainerDataAt = now
+                Uuids.BIKE_DATA -> {
+                    val ok = Parsers.indoorBikeData(v, bike)
+                    BleLog.packet("2AD2", v, "ok=$ok cad=${bike.cadence} pow=${bike.power} spd=${bike.speedKmh}")
+                    if (ok) {
+                        if (bike.cadence >= 0) { Live.ftmsCadence = bike.cadence; Live.ftmsCadAt = now }
+                        if (bike.power >= 0) { Live.power = bike.power; Live.ftmsPowerAt = now }
+                        if (bike.speedKmh >= 0) Live.speedKmh = bike.speedKmh
+                        Live.updateCadence(now)
+                        Live.trainerDataAt = now
+                    }
                 }
                 Uuids.HR_MEAS -> { val h = Parsers.heartRate(v); if (h > 0) { Live.hr = h; Live.hrAt = now } }
-                Uuids.CP_MEAS -> { val p = Parsers.cyclingPower(v, crank); if (p >= 0) Live.power = p; if (crank.cadence >= 0) Live.cadence = crank.cadence; Live.trainerDataAt = now }
-                Uuids.CSC_MEAS -> { Parsers.csc(v, crank); if (crank.cadence >= 0) Live.cadence = crank.cadence; Live.trainerDataAt = now }
+                Uuids.CP_MEAS -> {
+                    val p = Parsers.cyclingPower(v, crank)
+                    BleLog.packet("2A63", v, "pow=$p crankCad=${crank.cadence}")
+                    if (p >= 0 && now - Live.ftmsPowerAt > 3000) Live.power = p // FTMS power preferred
+                    if (crank.cadence >= 0) { Live.crankCadence = crank.cadence; Live.crankAt = now }
+                    Live.updateCadence(now)
+                    Live.trainerDataAt = now
+                }
+                Uuids.CSC_MEAS -> {
+                    Parsers.csc(v, crank2)
+                    BleLog.packet("2A5B", v, "crankCad=${crank2.cadence}")
+                    if (crank2.cadence >= 0) { Live.crankCadence = crank2.cadence; Live.crankAt = now }
+                    Live.updateCadence(now)
+                    Live.trainerDataAt = now
+                }
                 Uuids.FTMS_CP -> handler.post { onControlResponse(v) }
                 Uuids.FTMS_STATUS -> handler.post { onStatus(v) }
             }
@@ -235,7 +283,7 @@ class GattLink(
     private fun onControlResponse(v: ByteArray) {
         if (v.size < 3 || v[0] != 0x80.toByte()) return
         val op = v[1]; val result = v[2].toInt()
-        Log.i(tag, "CP response op=$op result=$result")
+        BleLog.line("2AD9 response op=$op result=$result")
         if (op == Parsers.OP_REQUEST_CONTROL && result == 1) { controlReady = true; maybeSendPower(true) }
         if (op == Parsers.OP_START) { controlReady = true; maybeSendPower(true) }
         if (op == Parsers.OP_SET_TARGET_POWER && result != 1) Log.w(tag, "target power rejected: $result")
@@ -243,6 +291,7 @@ class GattLink(
 
     private fun onStatus(v: ByteArray) {
         if (v.isEmpty()) return
+        BleLog.packet("2ADA", v, "status")
         // 0xFF = control permission lost -> request again
         if (v[0] == 0xFF.toByte()) { controlReady = false; cp?.let { enqueue(Op.Write(it, byteArrayOf(Parsers.OP_REQUEST_CONTROL))); enqueue(Op.Write(it, byteArrayOf(Parsers.OP_START))) } }
     }
@@ -263,6 +312,7 @@ object BleHub {
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
+        BleLog.init(app)
         trainer = GattLink(app, handler, true)
         hrm = GattLink(app, handler, false)
     }
