@@ -5,7 +5,7 @@ package si.uzorcic.trenazer.core
  * Call [tick] about once per second with fresh sensor values.
  */
 class TrainingSession(
-    val workout: Workout,
+    workout: Workout,
     val ftp: Int,
     /** HR zone bounds (bpm) when HR mode is used, else null. */
     hrRange: IntRange?,
@@ -18,6 +18,10 @@ class TrainingSession(
     }
     private val assist = CadenceAssist()
 
+    /** Current plan; replaced when the warm-up is extended or ended early. */
+    var workout: Workout = workout
+        private set
+
     var elapsed = 0f
         private set
     var paused = false
@@ -28,9 +32,12 @@ class TrainingSession(
         private set
 
     // Per-second recordings for chart and summary.
-    val powerRec = ShortArray(workout.totalSec + 2)
-    val hrRec = ShortArray(workout.totalSec + 2)
-    val cadRec = ShortArray(workout.totalSec + 2)
+    var powerRec = ShortArray(workout.totalSec + 2)
+        private set
+    var hrRec = ShortArray(workout.totalSec + 2)
+        private set
+    var cadRec = ShortArray(workout.totalSec + 2)
+        private set
     var recCount = 0
         private set
     private var sumPower = 0.0
@@ -45,6 +52,34 @@ class TrainingSession(
     val segRemaining: Int get() = (workout.startOf(segIndex) + segment.durationSec - elapsed.toInt()).coerceAtLeast(0)
     val remaining: Int get() = (workout.totalSec - elapsed.toInt()).coerceAtLeast(0)
     val nextSegment: Segment? get() = workout.segments.getOrNull(segIndex + 1)
+
+    val inWarmup: Boolean get() = !finished && segment.warmup
+
+    /** +[sec] to the warm-up (only while warming up). Returns true if the plan changed. */
+    fun extendWarmup(sec: Int = 60): Boolean {
+        if (!inWarmup) return false
+        workout = workout.extendWarmup(sec)
+        ensureCapacity()
+        computeTarget(0f, -1, -1f)
+        return true
+    }
+
+    /** Skip the rest of the warm-up and start the main set now. Returns true if the plan changed. */
+    fun endWarmup(): Boolean {
+        if (!inWarmup) return false
+        val t = elapsed.toInt()
+        val w = workout.endWarmupAt(t)
+        if (w === workout) return false
+        workout = w
+        elapsed = elapsed.coerceAtMost(w.totalSec.toFloat())
+        computeTarget(0f, -1, -1f)
+        return true
+    }
+
+    private fun ensureCapacity() {
+        val need = workout.totalSec + 2
+        if (powerRec.size < need) { powerRec = powerRec.copyOf(need); hrRec = hrRec.copyOf(need); cadRec = cadRec.copyOf(need) }
+    }
 
     /** Planned (or HR-controlled) power ignoring cadence assist, in watts. */
     fun plannedW(): Int = if (segment.hrControlled && hrCtl != null) Math.round(hrCtl.powerW) else Math.round(workout.pctAt(elapsed) * ftp)

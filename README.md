@@ -17,14 +17,18 @@ Zelo preprosta Android aplikacija (slovenski vmesnik, ležeči način) za trenin
    preteklost (izmerjena moč belo, utrip rdeče) in prihodnost.
 
 ## Struktura treningov
-Vsi treningi: **7 min ogrevanja** (45→60 % FTP @ 85–90, 65 % @ 88–95, 1 min hitrega vrtenja 100–105, 70 %),
-na koncu **ohlajanje** 5 min (3 min pri treningih < 25 min) 55→40 %.
+**Ogrevanje** se prilagaja dolžini in intenzivnosti: osnova 7 min (Lahka, Z1–Z2), Zmerna / Z3–Z4 9 min,
+Težka / Z5 11 min (s 3 pospeški 15 s @ 105 %), treningi < 30 min 5 min, treningi ≥ 90 min +2 min.
+Struktura: postopni dvig 45→62 % FTP (85–90 rpm), stalni blok 65 %, 1 min hitrega vrtenja (100–110),
+zadnja minuta blizu glavne moči (68 / 80 / 85 %). Med ogrevanjem sta na zaslonu gumba **+1 min** (podaljša zadnji
+ogrevalni blok) in **Končaj ogrevanje** (takoj na glavni del); glavni del se ne krajša, graf in skupni čas se posodobita.
+Na koncu **ohlajanje** 5 min (3 min pri treningih < 25 min) 55→40 %.
 - **Lahka:** vzdržljivost 66–70 % FTP @ 85–95; izmenično bloki nizke kadence (70–75 rpm) in 1-min hitro vrtenje (100–110).
 - **Zmerna:** 2 min tempo, nato bloki 8 min sweet spot 89 % @ 85–95 (vsak 3. blok moč pri nizki kadenci 85 % @ 65–75)
   s 4 min počitka @ 55 %; ostanek tempo 80 %.
 - **Težka:** priprava 75 %, nato do 6× 4 min @ 106 % @ 90–100 / 4 min @ 50 %; pri daljših še 10× 30/30 s @ 120 %.
   Kratki treningi (glavni del < 16 min): 30/30 s @ 115 %.
-- **Srčna cona:** ogrevanje kot zgoraj, glavni del uravnava moč (počasen regulator), vsakih ~10 min 1 min hitrega vrtenja.
+- **Srčna cona:** ogrevanje po coni (glej zgoraj), glavni del uravnava moč (počasen regulator), vsakih ~10 min 1 min hitrega vrtenja.
 
 ## Regulacija
 - **Srčna cona:** cilj = sredina cone. Integralni regulator: dP/dt = 0,06 W/s na 1 utrip napake, omejeno na

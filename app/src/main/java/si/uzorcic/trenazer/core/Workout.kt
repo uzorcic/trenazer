@@ -9,8 +9,12 @@ class Segment(
     val cadLo: Int,
     val cadHi: Int,
     /** HR-controlled block (power comes from HrController, pct values are only the initial guess/plot). */
-    val hrControlled: Boolean = false
+    val hrControlled: Boolean = false,
+    /** Part of the warm-up (can be extended / ended early from the training screen). */
+    val warmup: Boolean = false
 ) {
+    fun withDuration(sec: Int, endPct: Float = this.endPct) = Segment(name, sec, startPct, endPct, cadLo, cadHi, hrControlled, warmup)
+
     val cadTarget: Int get() = (cadLo + cadHi) / 2
     fun pctAt(tInSeg: Float): Float {
         if (durationSec <= 0) return endPct
@@ -44,6 +48,31 @@ class Workout(val segments: List<Segment>) {
         val i = indexAt(t.toInt())
         return segments[i].pctAt(t - starts[i])
     }
+
+    val warmupSec: Int get() = segments.filter { it.warmup }.sumOf { it.durationSec }
+    val mainSec: Int get() = totalSec - warmupSec
+
+    /** Warm-up extended by [sec]: the last warm-up block gets longer, everything after shifts right. */
+    fun extendWarmup(sec: Int): Workout {
+        val last = segments.indexOfLast { it.warmup }
+        if (last < 0 || sec <= 0) return this
+        val list = segments.toMutableList()
+        list[last] = list[last].withDuration(list[last].durationSec + sec)
+        return Workout(list)
+    }
+
+    /** Warm-up ended at time [t]: the current warm-up block is cut at t, remaining warm-up blocks dropped. */
+    fun endWarmupAt(t: Int): Workout {
+        val list = ArrayList<Segment>()
+        for (i in segments.indices) {
+            val s = segments[i]
+            if (!s.warmup) { list += s; continue }
+            val st = starts[i]
+            if (st + s.durationSec <= t) list += s
+            else if (st < t) list += s.withDuration(t - st, s.pctAt((t - st).toFloat()))
+        }
+        return if (list.size == segments.size && list.zip(segments).all { it.first === it.second }) this else Workout(list)
+    }
 }
 
 enum class Intensity(val label: String) { LAHKA("Lahka"), ZMERNA("Zmerna"), TEZKA("Težka") }
@@ -62,27 +91,59 @@ object HrZones {
 }
 
 object WorkoutGenerator {
-    const val WARMUP_SEC = 7 * 60
+    const val BASE_WARMUP_MIN = 7
     const val MIN_MINUTES = 15
     const val MAX_MINUTES = 180
 
-    fun warmup(): List<Segment> = listOf(
-        Segment("Ogrevanje", 180, 0.45f, 0.60f, 85, 90),
-        Segment("Ogrevanje", 120, 0.65f, 0.65f, 88, 95),
-        Segment("Ogrevanje – hitro vrtenje", 60, 0.55f, 0.55f, 100, 105),
-        Segment("Ogrevanje", 60, 0.70f, 0.70f, 88, 95)
-    )
+    /**
+     * Warm-up length in minutes. Base 7 min (Lahka / Z1–Z2); Zmerna / Z3–Z4 9 min; Težka / Z5 11 min;
+     * short sessions (< 30 min) 5 min; long sessions (≥ 90 min) +2 min.
+     */
+    fun warmupMinutes(totalMinutes: Int, level: Int): Int {
+        if (totalMinutes < 30) return 5
+        val base = when (level) { 0 -> BASE_WARMUP_MIN; 1 -> 9; else -> 11 }
+        return base + if (totalMinutes >= 90) 2 else 0
+    }
+
+    /** 0 = easy, 1 = moderate, 2 = hard */
+    fun hrLevel(zone: Int) = when (zone) { 1, 2 -> 0; 3, 4 -> 1; else -> 2 }
+
+    /**
+     * Warm-up of [minutes]: gradual ramp, steady block, 1-min spin-up, for hard sessions 3 short
+     * accelerations (15 s @ 105 % + 45 s easy), and a final minute close to the main-set power.
+     */
+    fun warmup(minutes: Int, level: Int, finalPct: Float): List<Segment> {
+        val total = minutes * 60
+        val accel = if (level >= 2 && minutes >= 8) 3 else 0
+        val fixed = 60 + 60 + accel * 60
+        val rest = total - fixed
+        val ramp = (rest * 0.6f / 10).toInt() * 10
+        val steady = rest - ramp
+        val out = ArrayList<Segment>()
+        out += Segment("Ogrevanje", ramp, 0.45f, 0.62f, 85, 90, warmup = true)
+        if (steady > 0) out += Segment("Ogrevanje", steady, 0.65f, 0.65f, 88, 95, warmup = true)
+        out += Segment("Ogrevanje – hitro vrtenje", 60, 0.55f, 0.55f, 100, 105, warmup = true)
+        for (k in 0 until accel) {
+            out += Segment("Ogrevanje – pospešek", 15, 1.05f, 1.05f, 95, 105, warmup = true)
+            out += Segment("Ogrevanje", 45, 0.55f, 0.55f, 85, 95, warmup = true)
+        }
+        out += Segment("Ogrevanje – pred glavnim delom", 60, finalPct, finalPct, 88, 95, warmup = true)
+        return out
+    }
 
     fun cooldownSec(totalMin: Int) = if (totalMin >= 25) 300 else 180
 
     fun cooldown(sec: Int) = listOf(Segment("Ohlajanje", sec, 0.55f, 0.40f, 85, 90))
 
     fun generate(totalMinutes: Int, intensity: Intensity): Workout {
-        val total = totalMinutes.coerceIn(MIN_MINUTES, MAX_MINUTES) * 60
-        val cd = cooldownSec(total / 60)
-        val main = total - WARMUP_SEC - cd
+        val m = totalMinutes.coerceIn(MIN_MINUTES, MAX_MINUTES)
+        val total = m * 60
+        val level = intensity.ordinal
+        val wu = warmupMinutes(m, level)
+        val cd = cooldownSec(m)
+        val main = total - wu * 60 - cd
         val segs = ArrayList<Segment>()
-        segs += warmup()
+        segs += warmup(wu, level, when (intensity) { Intensity.LAHKA -> 0.68f; Intensity.ZMERNA -> 0.80f; Intensity.TEZKA -> 0.85f })
         segs += when (intensity) {
             Intensity.LAHKA -> endurance(main)
             Intensity.ZMERNA -> sweetSpot(main)
@@ -93,13 +154,16 @@ object WorkoutGenerator {
     }
 
     fun generateHr(totalMinutes: Int, zone: Int): Workout {
-        val total = totalMinutes.coerceIn(MIN_MINUTES, MAX_MINUTES) * 60
-        val cd = cooldownSec(total / 60)
-        val main = total - WARMUP_SEC - cd
+        val m = totalMinutes.coerceIn(MIN_MINUTES, MAX_MINUTES)
+        val total = m * 60
         val z = zone.coerceIn(1, 5)
+        val level = hrLevel(z)
+        val wu = warmupMinutes(m, level)
+        val cd = cooldownSec(m)
+        val main = total - wu * 60 - cd
         val p = HrZones.startPct[z - 1]
         val segs = ArrayList<Segment>()
-        segs += warmup()
+        segs += warmup(wu, level, minOf(p, 0.85f))
         // One HR-controlled block; every 10 min a 1-min cadence spin-up (power still HR-controlled).
         var left = main
         var k = 0
@@ -208,9 +272,9 @@ object WorkoutGenerator {
             if (s.durationSec <= 0) continue
             val last = out.lastOrNull()
             if (last != null && last.name == s.name && last.startPct == last.endPct && s.startPct == s.endPct &&
-                last.endPct == s.startPct && last.cadLo == s.cadLo && last.cadHi == s.cadHi && last.hrControlled == s.hrControlled
+                last.endPct == s.startPct && last.cadLo == s.cadLo && last.cadHi == s.cadHi && last.hrControlled == s.hrControlled && last.warmup == s.warmup
             ) {
-                out[out.size - 1] = Segment(last.name, last.durationSec + s.durationSec, last.startPct, last.endPct, last.cadLo, last.cadHi, last.hrControlled)
+                out[out.size - 1] = last.withDuration(last.durationSec + s.durationSec)
             } else out += s
         }
         return out

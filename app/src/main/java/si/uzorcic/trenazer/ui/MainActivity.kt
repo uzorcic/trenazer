@@ -122,12 +122,13 @@ class MainActivity : Activity() {
         else WorkoutGenerator.generate(prefs.minutes, Intensity.values()[prefs.intensity])
         val range = if (hrMode) HrZones.range(prefs.zone, prefs.maxHr) else null
         preview.setWorkout(w, prefs.ftp, range)
+        val wu = w.warmupSec / 60
         desc.text = if (hrMode) {
-            "7 min ogrevanje, nato moč samodejno uravnavam, da utrip ostane v coni ${HrZones.names[prefs.zone - 1]} (${range!!.first}–${range.last} /min). Kadenca 85–95, vsakih 10 min 1 min hitrega vrtenja. 5 min ohlajanja."
+            "$wu min ogrevanje, nato moč samodejno uravnavam, da utrip ostane v coni ${HrZones.names[prefs.zone - 1]} (${range!!.first}–${range.last} /min). Kadenca 85–95, vsakih 10 min 1 min hitrega vrtenja. ${WorkoutGenerator.cooldownSec(prefs.minutes) / 60} min ohlajanja."
         } else when (Intensity.values()[prefs.intensity]) {
-            Intensity.LAHKA -> "Lahka: 7 min ogrevanje, vzdržljivost 65–70 % FTP (85–95 rpm) z bloki nizke kadence (70–75) in 1-min hitrim vrtenjem (100–110). 5 min ohlajanja."
-            Intensity.ZMERNA -> "Zmerna: 7 min ogrevanje, bloki 8 min sweet spot 89 % FTP s 4 min počitka, vmes blok moči pri nizki kadenci (65–75). 5 min ohlajanja."
-            Intensity.TEZKA -> "Težka: 7 min ogrevanje, priprava, intervali 4 min @ 106 % FTP / 4 min počitka (90–100 rpm), pri daljših še 30/30 s. 5 min ohlajanja."
+            Intensity.LAHKA -> "Lahka: $wu min ogrevanje, vzdržljivost 65–70 % FTP (85–95 rpm) z bloki nizke kadence (70–75) in 1-min hitrim vrtenjem (100–110). ${WorkoutGenerator.cooldownSec(prefs.minutes) / 60} min ohlajanja."
+            Intensity.ZMERNA -> "Zmerna: $wu min ogrevanje, bloki 8 min sweet spot 89 % FTP s 4 min počitka, vmes blok moči pri nizki kadenci (65–75). ${WorkoutGenerator.cooldownSec(prefs.minutes) / 60} min ohlajanja."
+            Intensity.TEZKA -> "Težka: $wu min ogrevanje s pospeški, priprava, intervali 4 min @ 106 % FTP / 4 min počitka (90–100 rpm), pri daljših še 30/30 s. ${WorkoutGenerator.cooldownSec(prefs.minutes) / 60} min ohlajanja."
         }
         if (prefs.hrMode && !hrAvailable()) desc.append("\n(Srčna cona bo na voljo, ko bo merilnik srčnega utripa povezan.)")
     }

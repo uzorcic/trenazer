@@ -62,3 +62,45 @@ class ControllersTest {
         assertEquals(0f, s.elapsed, 0f)
     }
 }
+
+class DynamicWarmupTest {
+    @Test fun plusOneMinuteExtendsWarmupOnly() {
+        val s = TrainingSession(WorkoutGenerator.generate(45, Intensity.ZMERNA), 200, null)
+        val main0 = s.workout.mainSec; val wu0 = s.workout.warmupSec; val total0 = s.workout.totalSec
+        repeat(60) { s.tick(1f, 100, 90f, -1) }
+        assertTrue(s.inWarmup)
+        assertTrue(s.extendWarmup(60))
+        assertEquals(wu0 + 60, s.workout.warmupSec)
+        assertEquals(main0, s.workout.mainSec)
+        assertEquals(total0 + 60, s.workout.totalSec)
+        // the last warm-up block got longer
+        assertTrue(s.workout.segments.last { it.warmup }.durationSec == 120)
+        // whole workout still completes and records every second
+        repeat(total0 + 60 + 10) { s.tick(1f, 100, 90f, -1) }
+        assertTrue(s.finished); assertEquals(total0 + 60, s.recCount)
+        assertFalse(s.extendWarmup(60))
+    }
+
+    @Test fun endWarmupJumpsToMainSet() {
+        val s = TrainingSession(WorkoutGenerator.generate(60, Intensity.TEZKA), 250, null)
+        val main0 = s.workout.mainSec
+        repeat(150) { s.tick(1f, 120, 90f, -1) }
+        assertTrue(s.endWarmup())
+        assertFalse(s.inWarmup)
+        assertEquals(150, s.workout.warmupSec)
+        assertEquals(main0, s.workout.mainSec)
+        assertEquals(150 + main0, s.workout.totalSec)
+        assertFalse(s.segment.warmup)
+        assertEquals("Priprava", s.segment.name)
+        assertEquals(Math.round(0.75f * 250), s.targetW)
+        assertFalse(s.endWarmup())
+        assertFalse(s.extendWarmup())
+    }
+
+    @Test fun endWarmupKeepsRampValueAtCut() {
+        val w = WorkoutGenerator.generate(45, Intensity.LAHKA)
+        val cut = w.endWarmupAt(60)
+        assertEquals(60, cut.warmupSec)
+        assertEquals(w.pctAt(59.9f), cut.pctAt(59.9f), 1e-3f)
+    }
+}

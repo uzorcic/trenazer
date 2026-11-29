@@ -37,6 +37,9 @@ class TrainingActivity : Activity() {
     private lateinit var tHr: TextView; private lateinit var tHrInfo: TextView
     private lateinit var tCue: TextView; private lateinit var tStatus: TextView
     private lateinit var bPause: Button
+    private lateinit var warmupButtons: View
+    private var sWarm: Boolean? = null
+    private var hrRange: IntRange? = null
     private var demo = false
     private var speed = 1f
     private var ftp = 200
@@ -70,6 +73,7 @@ class TrainingActivity : Activity() {
 
         val workout = if (hrMode) WorkoutGenerator.generateHr(minutes, zone) else WorkoutGenerator.generate(minutes, Intensity.values()[intensity])
         val range = if (hrMode) HrZones.range(zone, maxHr) else null
+        hrRange = range
         session = TrainingSession(workout, ftp, range)
 
         chart = findViewById(R.id.chart); bar = findViewById(R.id.bar)
@@ -89,6 +93,9 @@ class TrainingActivity : Activity() {
         chart.perf(perf)
         if (perf and 2 != 0) bar.visibility = View.INVISIBLE
         if (perf and 4 != 0) (tElapsed.parent.parent as View).visibility = View.INVISIBLE
+        warmupButtons = findViewById(R.id.warmupButtons)
+        findViewById<View>(R.id.bWarmPlus).setOnClickListener { if (session.extendWarmup(60)) planChanged() }
+        findViewById<View>(R.id.bWarmEnd).setOnClickListener { if (session.endWarmup()) planChanged() }
         bPause.setOnClickListener { togglePause() }
         findViewById<View>(R.id.bStop).setOnClickListener { confirmStop() }
 
@@ -131,6 +138,18 @@ class TrainingActivity : Activity() {
         }
     }
 
+    /** Warm-up extended/ended: re-render the timeline (new x scale) and refresh texts immediately. */
+    private fun planChanged() {
+        chart.setWorkout(session.workout, ftp, hrRange)
+        chart.attach(session)
+        chart.appendSamples()
+        sSeg = -1; sRemain = -1; sSegLeft = -1
+        if (!demo) BleHub.trainer.setTargetPower(session.targetW) else Sim.targetW = session.targetW
+        lastPowerPush = SystemClock.elapsedRealtime()
+        render(if (Live.freshTrainer()) Live.power else -1, if (Live.freshHr()) Live.hr else -1)
+        si.uzorcic.trenazer.ble.BleLog.line("warmup changed: warmup=${session.workout.warmupSec}s total=${session.workout.totalSec}s")
+    }
+
     private val sb = StringBuilder(16)
     private fun mmss(sec: Int): String {
         sb.setLength(0)
@@ -154,6 +173,8 @@ class TrainingActivity : Activity() {
             tCadTarget.text = "cilj ${seg.cadLo}–${seg.cadHi}"
             sCadT = seg.cadTarget
         }
+        val warm = session.inWarmup
+        if (warm != sWarm) { sWarm = warm; warmupButtons.visibility = if (warm) View.VISIBLE else View.GONE }
         val sl = session.segRemaining
         if (sl != sSegLeft) { sSegLeft = sl; tSegLeft.text = mmss(sl) }
         if (power != sPower) { sPower = power; tPower.text = if (power < 0) "–" else power.toString() }
