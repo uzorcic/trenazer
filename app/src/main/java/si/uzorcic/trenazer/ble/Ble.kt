@@ -33,6 +33,9 @@ object Live {
     @Volatile var crankAt = 0L
     @Volatile var ftmsPowerAt = 0L
     @Volatile var sources = ""
+    /** Battery level in % (Battery Service 0x180F), -1 = not supported / unknown. */
+    @Volatile var hrBattery = -1
+    @Volatile var trainerBattery = -1
 
     /** Effective cadence: FTMS cadence if it is reported and non-zero, otherwise crank-derived (CPS/CSC). */
     fun updateCadence(now: Long) {
@@ -60,6 +63,7 @@ object Uuids {
     val CPS = u(0x1818); val CP_MEAS = u(0x2A63)
     val CSC = u(0x1816); val CSC_MEAS = u(0x2A5B)
     val HRS = u(0x180D); val HR_MEAS = u(0x2A37)
+    val BAS = u(0x180F); val BATTERY = u(0x2A19)
     val CCCD = u(0x2902)
 }
 
@@ -75,7 +79,8 @@ class GattLink(
         private set
     private var wanted = false
     private val ops = ArrayDeque<Op>()
-    private var busy = false
+    private var busy = false // this link has the in-flight op
+    @Volatile private var lastHrPacket = 0L
     private var cp: BluetoothGattCharacteristic? = null
     private val bike = Parsers.BikeData()
     private val crank = Parsers.CrankState()
@@ -89,9 +94,23 @@ class GattLink(
         var retries = 0
         class Notify(val c: BluetoothGattCharacteristic, val indicate: Boolean) : Op()
         class Write(val c: BluetoothGattCharacteristic, val data: ByteArray, val isPower: Boolean = false) : Op()
+        class Read(val c: BluetoothGattCharacteristic) : Op()
     }
 
+    companion object {
+        /** One GATT operation at a time across BOTH devices (old Qualcomm stack misbehaves otherwise). */
+        @JvmStatic var globalBusy: GattLink? = null
+        /** Connection priority requested for the HR link right after connect (-1 = leave to Android). */
+        @JvmStatic var hrPriority = -1
+        @JvmStatic var hrAutoConnect = false
+        val links = ArrayList<GattLink>()
+        fun pumpAll() { for (l in links) { l.pump(); if (globalBusy != null) return } }
+    }
+
+    init { links.add(this) }
+
     private fun setState(s: LinkState) { if (isTrainer) Live.trainerState = s else Live.hrState = s }
+    private fun setBattery(v: Int) { if (isTrainer) Live.trainerBattery = v else Live.hrBattery = v }
 
     fun connect(addr: String) = handler.post {
         if (address == addr && gatt != null) return@post
@@ -134,44 +153,75 @@ class GattLink(
         if (adapter == null || !adapter.isEnabled) { setState(LinkState.LOST); scheduleReconnect(); return }
         setState(LinkState.CONNECTING)
         val dev = adapter.getRemoteDevice(a)
-        gatt = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
-        else dev.connectGatt(ctx, false, cb)
+        val auto = !isTrainer && hrAutoConnect
+        gatt = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, auto, cb, BluetoothDevice.TRANSPORT_LE)
+        else dev.connectGatt(ctx, auto, cb)
+        // If the link never becomes READY (stack lost the disconnect event, discovery hangs) start over.
+        handler.removeCallbacks(setupTimeout); handler.postDelayed(setupTimeout, if (auto) 60_000L else 15_000L)
+    }
+
+    private val setupTimeout = Runnable {
+        val st = if (isTrainer) Live.trainerState else Live.hrState
+        if (wanted && gatt != null && st != LinkState.READY) {
+            BleLog.line("$tag setup timeout, reconnecting")
+            closeInternal(); setState(LinkState.LOST); scheduleReconnect()
+        }
     }
 
     private fun closeInternal() {
         handler.removeCallbacks(reconnect); handler.removeCallbacks(watchdog)
-        ops.clear(); busy = false; cp = null; controlReady = false; lastSentPower = -1
+        ops.clear(); cp = null; controlReady = false; lastSentPower = -1
+        if (busy) { busy = false; if (globalBusy === this) globalBusy = null; handler.removeCallbacks(opTimeout); handler.post { pumpAll() } }
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null
     }
 
     private var lastResub = 0L
-    /** If a connected trainer sends no data for 6 s, enable its notifications again. */
+    private var resubTries = 0
+    /**
+     * Data watchdog. Trainer: no data for 6 s -> enable notifications again.
+     * HR: sensors send ~1×/s but may pause (no skin contact), so only after 10 s, at most every 10 s.
+     */
     private val watchdog = object : Runnable {
         override fun run() {
             val g = gatt ?: return
             val now = SystemClock.elapsedRealtime()
-            if (now - Live.trainerDataAt > 6000 && now - lastResub > 6000) {
+            val last = if (isTrainer) Live.trainerDataAt else lastHrPacket
+            val quiet = if (isTrainer) 6000 else 10_000
+            if (!isTrainer && now - last > quiet && resubTries >= 1 && now - lastResub > 5000) {
+                BleLog.line("$tag still no HR data after re-subscribe, reconnecting")
+                resubTries = 0
+                closeInternal(); setState(LinkState.LOST); scheduleReconnect(); return
+            }
+            if (now - last <= quiet) resubTries = 0
+            if (now - last > quiet && now - lastResub > quiet) {
+                resubTries++
                 lastResub = now
-                BleLog.line("$tag no data for 6 s, re-enabling notifications")
-                g.getService(Uuids.FTMS)?.getCharacteristic(Uuids.BIKE_DATA)?.let { enqueue(Op.Notify(it, false)) }
-                g.getService(Uuids.CPS)?.getCharacteristic(Uuids.CP_MEAS)?.let { enqueue(Op.Notify(it, false)) }
-                g.getService(Uuids.CSC)?.getCharacteristic(Uuids.CSC_MEAS)?.let { enqueue(Op.Notify(it, false)) }
+                BleLog.line("$tag no data for ${quiet / 1000} s, re-enabling notifications")
+                if (isTrainer) {
+                    g.getService(Uuids.FTMS)?.getCharacteristic(Uuids.BIKE_DATA)?.let { enqueue(Op.Notify(it, false)) }
+                    g.getService(Uuids.CPS)?.getCharacteristic(Uuids.CP_MEAS)?.let { enqueue(Op.Notify(it, false)) }
+                    g.getService(Uuids.CSC)?.getCharacteristic(Uuids.CSC_MEAS)?.let { enqueue(Op.Notify(it, false)) }
+                } else g.getService(Uuids.HRS)?.getCharacteristic(Uuids.HR_MEAS)?.let { enqueue(Op.Notify(it, false)) }
             }
             handler.postDelayed(this, 3000)
         }
     }
 
+    private var failCount = 0
     private val reconnect = Runnable { if (wanted && gatt == null) openInternal() }
-    private fun scheduleReconnect() { handler.removeCallbacks(reconnect); if (wanted) handler.postDelayed(reconnect, 3000) }
+    private fun scheduleReconnect() {
+        handler.removeCallbacks(reconnect)
+        if (wanted) handler.postDelayed(reconnect, if (failCount++ == 0) 1000L else 3000L)
+    }
 
     private fun enqueue(op: Op) { ops.add(op); pump() }
 
     private fun pump() {
-        if (busy) return
+        if (busy || globalBusy != null) return
         val g = gatt ?: return
         val op = ops.poll() ?: return
-        busy = true
+        busy = true; globalBusy = this
         val ok = when (op) {
             is Op.Notify -> {
                 g.setCharacteristicNotification(op.c, true)
@@ -190,26 +240,38 @@ class GattLink(
                 op.c.value = op.data
                 g.writeCharacteristic(op.c)
             }
+            is Op.Read -> g.readCharacteristic(op.c)
         }
         if (!ok) {
-            busy = false
-            if (op.retries < 3) { op.retries++; ops.addFirst(op); BleLog.line("$tag op start failed, retry ${op.retries}"); handler.postDelayed({ pump() }, 300) }
-            else { BleLog.line("$tag op dropped after retries"); handler.post { pump() } }
+            busy = false; globalBusy = null
+            if (op.retries < 3) { op.retries++; ops.addFirst(op); BleLog.line("$tag op start failed, retry ${op.retries}"); handler.postDelayed({ pumpAll() }, 300) }
+            else { BleLog.line("$tag op dropped after retries"); handler.post { pumpAll() } }
         }
         else handler.postDelayed(opTimeout, 3000)
     }
 
-    private val opTimeout = Runnable { if (busy) { Log.w(tag, "op timeout"); busy = false; pump() } }
-    private fun opDone() { handler.removeCallbacks(opTimeout); busy = false; pump() }
+    private val opTimeout = Runnable { if (busy) { BleLog.line("$tag op timeout"); busy = false; if (globalBusy === this) globalBusy = null; pumpAll() } }
+    private fun opDone() {
+        if (!busy) return
+        handler.removeCallbacks(opTimeout); busy = false
+        if (globalBusy === this) globalBusy = null
+        pumpAll()
+    }
 
     private fun onReady(g: BluetoothGatt) {
         BleLog.connectedAt = SystemClock.elapsedRealtime()
+        failCount = 0
         val sb = StringBuilder("services ${address}:")
         for (sv in g.services) {
             sb.append("\n  svc ").append(sv.uuid.toString().substring(4, 8))
             for (c in sv.characteristics) sb.append(" [").append(c.uuid.toString().substring(4, 8)).append(" p=").append(Integer.toHexString(c.properties)).append(']')
         }
         BleLog.line(sb.toString())
+        // Battery level (0x180F/0x2A19): read first (cheap, gives a value even on a flaky link), notify later.
+        val bat = g.getService(Uuids.BAS)?.getCharacteristic(Uuids.BATTERY)
+        if (bat != null) {
+            enqueue(Op.Read(bat))
+        } else setBattery(-1)
         if (isTrainer) {
             val ftms = g.getService(Uuids.FTMS)
             val src = StringBuilder()
@@ -236,8 +298,11 @@ class GattLink(
         } else {
             g.getService(Uuids.HRS)?.getCharacteristic(Uuids.HR_MEAS)?.let { enqueue(Op.Notify(it, false)) }
         }
+        if (bat != null && bat.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) enqueue(Op.Notify(bat, false))
         setState(LinkState.READY)
-        if (isTrainer) { lastResub = SystemClock.elapsedRealtime(); handler.removeCallbacks(watchdog); handler.postDelayed(watchdog, 6000) }
+        lastHrPacket = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(watchdog); handler.postDelayed(watchdog, 6000)
+        lastResub = SystemClock.elapsedRealtime()
         // Some trainers do not indicate control-point responses: assume control after a short delay.
         if (isTrainer && cp != null) handler.postDelayed({ if (gatt === g && !controlReady) { controlReady = true; maybeSendPower(true) } }, 2500)
     }
@@ -248,9 +313,13 @@ class GattLink(
                 if (g !== gatt) return@post
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     BleLog.line("$tag connected $address, discovering")
+                    if (!isTrainer && hrPriority >= 0) {
+                        val ok = g.requestConnectionPriority(hrPriority)
+                        BleLog.line("$tag requestConnectionPriority($hrPriority)=$ok")
+                    }
                     g.discoverServices()
                 } else {
-                    BleLog.line("$tag disconnected status=$status")
+                    BleLog.line("$tag disconnected status=$status (${statusName(status)})")
                     closeInternal()
                     setState(if (wanted) LinkState.LOST else LinkState.NONE)
                     scheduleReconnect()
@@ -268,6 +337,16 @@ class GattLink(
         }
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { handler.post { opDone() } }
 
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            val v = c.value
+            if (c.uuid == Uuids.BATTERY && status == BluetoothGatt.GATT_SUCCESS && v != null) {
+                val b = Parsers.batteryLevel(v)
+                setBattery(b)
+                BleLog.line("$tag battery $b %")
+            }
+            handler.post { opDone() }
+        }
+
         // Called on a binder thread: parse in place, no UI work, minimal allocation.
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             val v = c.value ?: return
@@ -284,7 +363,13 @@ class GattLink(
                         Live.trainerDataAt = now
                     }
                 }
-                Uuids.HR_MEAS -> { val h = Parsers.heartRate(v); if (h > 0) { Live.hr = h; Live.hrAt = now } }
+                Uuids.HR_MEAS -> {
+                    val h = Parsers.heartRate(v)
+                    lastHrPacket = now
+                    BleLog.packet("2A37", v, "hr=$h")
+                    if (h > 0) { Live.hr = h; Live.hrAt = now }
+                }
+                Uuids.BATTERY -> { val b = Parsers.batteryLevel(v); setBattery(b); BleLog.line("$tag battery $b % (notify)") }
                 Uuids.CP_MEAS -> {
                     val p = Parsers.cyclingPower(v, crank)
                     BleLog.packet("2A63", v, "pow=$p crankCad=${crank.cadence}")
@@ -321,6 +406,11 @@ class GattLink(
         // 0xFF = control permission lost -> request again
         if (v[0] == 0xFF.toByte()) { controlReady = false; cp?.let { enqueue(Op.Write(it, byteArrayOf(Parsers.OP_REQUEST_CONTROL))); enqueue(Op.Write(it, byteArrayOf(Parsers.OP_START))) } }
     }
+}
+
+fun statusName(s: Int) = when (s) {
+    0 -> "ok"; 8 -> "supervision timeout"; 19 -> "remote disconnect"; 22 -> "local disconnect"
+    34 -> "LMP timeout"; 62 -> "failed to establish"; 133 -> "GATT_ERROR"; else -> "?"
 }
 
 class ScanItem(val address: String, var name: String, var rssi: Int, var trainer: Boolean, var hr: Boolean)

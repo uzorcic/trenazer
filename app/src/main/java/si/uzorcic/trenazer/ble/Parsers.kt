@@ -45,6 +45,9 @@ object Parsers {
         return if (f and 0x01 != 0) { if (b.size < 3) -1 else u16(b, 1) } else u8(b, 1)
     }
 
+    /** Battery Level 0x2A19 -> 0..100 or -1. */
+    fun batteryLevel(b: ByteArray): Int = if (b.isEmpty()) -1 else (b[0].toInt() and 0xFF).let { if (it > 100) -1 else it }
+
     /** Cycling Power Measurement 0x2A63: returns instantaneous power; crank data into [crank] if present. */
     fun cyclingPower(b: ByteArray, crank: CrankState): Int {
         if (b.size < 4) return -1

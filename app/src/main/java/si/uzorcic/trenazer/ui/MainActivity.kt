@@ -142,13 +142,19 @@ class MainActivity : Activity() {
                 if (ts == LinkState.READY) {
                     // live diagnostics: which services deliver what
                     val fresh = Live.freshTrainer()
+                    if (Live.trainerBattery >= 0) t += " · 🔋 ${Live.trainerBattery} %"
                     t += "\n${Live.sources}" + if (fresh) " · ${Live.power} W · ${if (Live.cadence >= 0) Math.round(Live.cadence).toString() else "–"} rpm" else " · ni podatkov"
                 }
                 trainerStatus.text = t
             }
-            if (hs != lastHrState) {
+            if (hs != lastHrState || hs == LinkState.READY) {
                 lastHrState = hs
-                hrStatus.text = "Srčni utrip: ${prefs.hrName ?: "ni izbran"}" + if (prefs.hrAddr != null) " – ${hs.label}" else ""
+                var t = "Srčni utrip: ${prefs.hrName ?: "ni izbran"}" + if (prefs.hrAddr != null) " – ${hs.label}" else ""
+                if (hs == LinkState.READY) {
+                    t += "\n" + (if (Live.freshHr()) "♥ ${Live.hr}" else "♥ –")
+                    if (Live.hrBattery >= 0) t += " · 🔋 ${Live.hrBattery} %"
+                }
+                hrStatus.text = t
             }
             if (hrA != lastHrAvail) { lastHrAvail = hrA; refreshPreview() }
             main.postDelayed(this, 500)
@@ -191,7 +197,11 @@ class MainActivity : Activity() {
 
     private fun connectSaved() {
         if (!hasLocation() || BleHub.adapter()?.isEnabled != true) return
-        prefs.trainerAddr?.let { BleHub.trainer.connect(it) }
+        // diagnostics: am start ... -e diag hronly  -> connect only the HR sensor
+        intent.getStringExtra("hrprio")?.toIntOrNull()?.let { si.uzorcic.trenazer.ble.GattLink.hrPriority = it }
+        if (intent.getStringExtra("hrauto") == "1") si.uzorcic.trenazer.ble.GattLink.hrAutoConnect = true
+        if (intent.getStringExtra("diag") == "hronly") BleHub.trainer.disconnect()
+        else prefs.trainerAddr?.let { BleHub.trainer.connect(it) }
         prefs.hrAddr?.let { BleHub.hrm.connect(it) }
     }
 

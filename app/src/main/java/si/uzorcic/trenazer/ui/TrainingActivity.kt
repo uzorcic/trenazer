@@ -40,6 +40,7 @@ class TrainingActivity : Activity() {
     private lateinit var warmupButtons: View
     private var sWarm: Boolean? = null
     private var hrRange: IntRange? = null
+    private var hasHr = false
     private var demo = false
     private var speed = 1f
     private var ftp = 200
@@ -52,7 +53,7 @@ class TrainingActivity : Activity() {
     // last shown values (avoid redundant setText / layout passes)
     private var sElapsed = -1; private var sRemain = -1; private var sSeg = -1; private var sSegLeft = -1
     private var sPower = Int.MIN_VALUE; private var sTarget = -1; private var sCad = Int.MIN_VALUE; private var sCadT = -1
-    private var sHr = Int.MIN_VALUE; private var sCue = -9; private var sStatus: String? = null; private var sHrInfo = -9
+    private var sHr = Int.MIN_VALUE; private var sCue = -9; private var sStatus: String? = null; private var sHrInfo = Int.MIN_VALUE
     private var lastRec = 0
     private var lastTrace = -5
 
@@ -86,7 +87,7 @@ class TrainingActivity : Activity() {
         bPause = findViewById(R.id.bPause)
         chart.setWorkout(workout, ftp, range)
         chart.attach(session)
-        if (range != null) tHrInfo.text = "cona ${range.first}–${range.last}"
+        hasHr = prefs.hrAddr != null
 
         val perf = ex.getStringExtra("perf")?.toIntOrNull() ?: 0 // test-only: hide parts to profile rendering
         if (perf and 1 != 0) chart.visibility = View.INVISIBLE
@@ -182,12 +183,28 @@ class TrainingActivity : Activity() {
         val cadI = if (cadEma < 0) -1 else Math.round(cadEma)
         if (cadI != sCad) { sCad = cadI; tCad.text = if (cadI < 0) "–" else cadI.toString() }
         if (hr != sHr) { sHr = hr; tHr.text = if (hr < 0) "–" else hr.toString() }
-        session.hrCtl?.let { c ->
-            val st = if (hr < 0) 0 else if (hr < c.lowBpm) -1 else if (hr > c.highBpm) 1 else 2
-            if (st != sHrInfo) {
-                sHrInfo = st
-                tHrInfo.text = when (st) { -1 -> "▼ pod cono"; 1 -> "▲ nad cono"; 2 -> "v coni ✓"; else -> "cona ${c.lowBpm}–${c.highBpm}" }
+        // HR tile subtitle: link state / zone status + sensor battery
+        val hs = Live.hrState
+        val zoneSt = session.hrCtl?.let { c -> if (hr < 0) 0 else if (hr < c.lowBpm) -1 else if (hr > c.highBpm) 1 else 2 } ?: 3
+        val bat = if (hs == LinkState.READY) Live.hrBattery else -1
+        val key = when {
+            !hasHr -> -1000
+            hs == LinkState.LOST || hs == LinkState.CONNECTING -> -2000
+            else -> (zoneSt + 2) * 1000 + bat + 1
+        }
+        if (key != sHrInfo) {
+            sHrInfo = key
+            val c = session.hrCtl
+            val base = when {
+                key == -1000 -> if (c != null) "cona ${c.lowBpm}–${c.highBpm}" else ""
+                key == -2000 -> "ponovno povezujem…"
+                zoneSt == -1 -> "▼ pod cono"
+                zoneSt == 1 -> "▲ nad cono"
+                zoneSt == 2 -> "v coni ✓"
+                c != null -> "cona ${c.lowBpm}–${c.highBpm}"
+                else -> ""
             }
+            tHrInfo.text = if (bat >= 0) (if (base.isEmpty()) "🔋 $bat %" else "$base · 🔋 $bat %") else base
         }
         // cadence bar: position = cadence - target, colour by distance from the prescribed range
         val has = cadEma >= 0

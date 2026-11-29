@@ -62,3 +62,22 @@ class CadenceSourceTest {
         L.ftmsCadAt = 0; L.updateCadence(now); assertEquals(88f, L.cadence, 0f)
     }
 }
+
+class BatteryTest {
+    @Test fun batteryLevel() {
+        assertEquals(87, Parsers.batteryLevel(byteArrayOf(87)))
+        assertEquals(100, Parsers.batteryLevel(byteArrayOf(100)))
+        assertEquals(-1, Parsers.batteryLevel(byteArrayOf(0xC8.toByte())))
+        assertEquals(-1, Parsers.batteryLevel(ByteArray(0)))
+    }
+
+    @Test fun disconnectStatusNames() {
+        assertEquals("supervision timeout", si.uzorcic.trenazer.ble.statusName(8))
+        assertEquals("GATT_ERROR", si.uzorcic.trenazer.ble.statusName(133))
+    }
+
+    @Test fun heartRateWithRrIntervals() {
+        // flags 0x10 (RR present), hr 142, two RR values
+        assertEquals(142, Parsers.heartRate(byteArrayOf(0x10, 142.toByte(), 0x10, 0x03, 0x20, 0x03)))
+    }
+}

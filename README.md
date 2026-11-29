@@ -49,3 +49,10 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 # skriti demo (simulirani senzorji): dolg pritisk na naslov "Trenažer" ali
 adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 30] [-e hr 1]
 ```
+
+## Srčni senzor in baterija (1.1.1)
+
+- Ena skupna GATT vrsta za oba senzorja: hkrati teče samo ena BLE operacija.
+- Če senzor podpira Battery Service (0x180F/0x2A19), aplikacija prikaže stanje baterije (🔋 %) ob utripu, na začetnem zaslonu in med treningom. Če ga ne podpira, ne prikaže ničesar.
+- HR watchdog: če 10 s ni podatkov o utripu, aplikacija znova vklopi obvestila. Če jih še vedno ni, se poveže znova; trening teče naprej.
+- Diagnostika (adb): `am start -n si.uzorcic.trenazer/.ui.MainActivity -e diag hronly` (samo HR), `-e hrprio 0|1|2` (prioriteta povezave HR), `-e hrauto 1` (autoConnect).
