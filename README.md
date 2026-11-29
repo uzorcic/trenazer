@@ -6,6 +6,15 @@ Zelo preprosta Android aplikacija (slovenski vmesnik, ležeči način) za trenin
 - Android 5.0+ (minSdk 21, targetSdk 28), nativni Kotlin, brez knjižnic (APK ≈ 60 KB).
 - Brez računov, brez oblaka.
 
+## Namestitev
+Prenesi `trenazer-X.Y.Z.apk` z [Releases](https://github.com/uzorcic/trenazer/releases), na telefonu dovoli
+nameščanje iz neznanih virov in ga odpri (ali `adb install -r trenazer-X.Y.Z.apk`). Senzorje poveži v aplikaciji
+(gumb **Poišči**), ne v Bluetooth meniju sistema. APK je podpisan z razvojnim (debug) ključem.
+
+## Gradnja
+Potrebno: JDK 17 in Android SDK (platform 34, build-tools 34). `./gradlew testDebugUnitTest assembleRelease`
+→ `app/build/outputs/apk/release/app-release.apk`.
+
 ## Uporaba
 1. **Poišči** trenažer (pedaliraj, da se zbudi) in po želji merilnik utripa. Napravi se zapomnita in samodejno
    povežeta (tudi po izpadu).
@@ -56,3 +65,16 @@ adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 3
 - Če senzor podpira Battery Service (0x180F/0x2A19), aplikacija prikaže stanje baterije (🔋 %) ob utripu, na začetnem zaslonu in med treningom. Če ga ne podpira, ne prikaže ničesar.
 - HR watchdog: če 10 s ni podatkov o utripu, aplikacija znova vklopi obvestila. Če jih še vedno ni, se poveže znova; trening teče naprej.
 - Diagnostika (adb): `am start -n si.uzorcic.trenazer/.ui.MainActivity -e diag hronly` (samo HR), `-e hrprio 0|1|2` (prioriteta povezave HR), `-e hrauto 1` (autoConnect).
+
+## English
+
+Very simple Android app (Slovenian UI, landscape) for indoor training on an **Elite Suito-T** smart trainer over
+Bluetooth LE (**FTMS**, ERG mode) with an optional **BLE heart-rate strap** (Heart Rate Service 0x180D, battery 0x180F).
+You pick duration and intensity (or an HR zone); the app sets trainer power, prescribes a cadence, shows the cadence
+deviation as a −/+ bar and the whole workout as a timeline chart. Adaptive warm-up (+1 min / end warm-up buttons),
+HR-zone power controller, auto-reconnect. Android 5.0+, plain Kotlin, no dependencies, ~60 KB APK.
+
+- **Install:** download the APK from [Releases](https://github.com/uzorcic/trenazer/releases) (signed with a debug key)
+  and pair sensors inside the app, not in system Bluetooth settings.
+- **Build:** JDK 17 + Android SDK 34, then `./gradlew testDebugUnitTest assembleRelease`.
+- No license has been chosen yet: all rights reserved by the author unless stated otherwise.
