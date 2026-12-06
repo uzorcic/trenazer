@@ -59,6 +59,12 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 30] [-e hr 1]
 ```
 
+## 1.2.0
+- V srčnem načinu ob previsokem utripu najprej predlaga nižjo kadenco (75–85), watte zniža šele po 30 s, če utrip ne pade. Ko je utrip spet v coni, je cilj spet 85–95.
+- Regulator cilja sredino cone, v spodnji polovici moč počasi dviguje, spodnja meja je 50 % FTP (ne ostane več na prenizkih wattih).
+- Med odseki je 15 s prehod, da moč ne skoči nezvezno.
+- Graf v dveh vrstah: zgoraj načrtovana intenziteta (preteklost in prihodnost), spodaj zglajena kadenca (belo, skala levo) in utrip (rdeče, skala desno).
+
 ## Srčni senzor in baterija (1.1.1)
 
 - Ena skupna GATT vrsta za oba senzorja: hkrati teče samo ena BLE operacija.

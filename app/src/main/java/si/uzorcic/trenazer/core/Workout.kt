@@ -45,8 +45,25 @@ class Workout(val segments: List<Segment>) {
     }
 
     fun pctAt(t: Float): Float {
-        val i = indexAt(t.toInt())
-        return segments[i].pctAt(t - starts[i])
+        if (segments.isEmpty()) return 0f
+        val tC = t.coerceIn(0f, totalSec.toFloat())
+        val i = indexAt(tC.toInt().coerceAtMost((totalSec - 1).coerceAtLeast(0)))
+        val raw = segments[i].pctAt(tC - starts[i])
+        if (i + 1 >= segments.size) return raw
+        val next = segments[i + 1].startPct
+        val junction = starts[i] + segments[i].durationSec
+        val span = minOf(RAMP_SEC, segments[i].durationSec / 2f, segments[i + 1].durationSec / 2f).coerceAtLeast(1f)
+        val dist = junction - tC
+        if (dist < 0 || dist > span) return raw
+        val fromT = (junction - span - starts[i]).coerceAtLeast(0f)
+        val from = segments[i].pctAt(fromT)
+        val u = (1f - dist / span).coerceIn(0f, 1f)
+        return from + (next - from) * u
+    }
+
+    companion object {
+        /** Seconds over which a step change in planned intensity is blended. */
+        const val RAMP_SEC = 15f
     }
 
     val warmupSec: Int get() = segments.filter { it.warmup }.sumOf { it.durationSec }

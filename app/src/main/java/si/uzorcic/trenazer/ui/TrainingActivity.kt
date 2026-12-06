@@ -129,7 +129,7 @@ class TrainingActivity : Activity() {
             if (session.segIndex != prevSeg) beep()
             if (!session.paused && now - lastPowerPush >= 1000) {
                 lastPowerPush = now
-                if (demo) { Sim.targetW = session.targetW; Sim.targetCad = session.segment.cadTarget }
+                if (demo) { Sim.targetW = session.targetW; Sim.targetCad = session.cadTarget }
                 else BleHub.trainer.setTargetPower(session.targetW)
             }
             render(power, hr)
@@ -166,13 +166,18 @@ class TrainingActivity : Activity() {
         val r = session.remaining
         if (r != sRemain) { sRemain = r; tRemain.text = "še " + mmss(r) }
         val seg = session.segment
+        val cadLo = session.cadLo
+        val cadHi = session.cadHi
+        val cadT = session.cadTarget
         if (session.segIndex != sSeg) {
             sSeg = session.segIndex
             tSegName.text = seg.name.uppercase()
             val n = session.nextSegment
             tNext.text = if (n == null) "zadnji blok" else "nato: ${n.name} ${Math.round(n.startPct * 100)} %"
-            tCadTarget.text = "cilj ${seg.cadLo}–${seg.cadHi}"
-            sCadT = seg.cadTarget
+        }
+        if (cadT != sCadT) {
+            sCadT = cadT
+            tCadTarget.text = "cilj ${cadLo}–${cadHi}"
         }
         val warm = session.inWarmup
         if (warm != sWarm) { sWarm = warm; warmupButtons.visibility = if (warm) View.VISIBLE else View.GONE }
@@ -206,16 +211,29 @@ class TrainingActivity : Activity() {
             }
             tHrInfo.text = if (bat >= 0) (if (base.isEmpty()) "🔋 $bat %" else "$base · 🔋 $bat %") else base
         }
-        // cadence bar: position = cadence - target, colour by distance from the prescribed range
+        // cadence bar uses the effective range (75–85 when HR is above the zone)
         val has = cadEma >= 0
-        val dev = if (has) cadEma - seg.cadTarget else 0f
-        val outDev = if (has) CadenceDeviation.of(cadEma, seg.cadLo, seg.cadHi) else 0f
+        val dev = if (has) cadEma - cadT else 0f
+        val outDev = if (has) CadenceDeviation.of(cadEma, cadLo, cadHi) else 0f
         val lvl = CadenceDeviation.level(outDev)
-        bar.set(Math.round(dev).toFloat(), (seg.cadHi - seg.cadLo) / 2f, lvl, has)
-        val cue = if (!has) -2 else if (outDev < -3f) -1 else if (outDev > 3f) 1 else 0
+        bar.set(Math.round(dev).toFloat(), (cadHi - cadLo) / 2f, lvl, has)
+        val hrCue = session.hrCtl?.cueLowCadence == true
+        val cue = when {
+            !has -> -2
+            hrCue && outDev > 3f -> 3
+            outDev < -3f -> -1
+            outDev > 3f -> 1
+            else -> 0
+        }
         if (cue != sCue) {
             sCue = cue
-            tCue.text = when (cue) { -2 -> "pedaliraj…"; -1 -> "VRTI HITREJE"; 1 -> "VRTI POČASNEJE"; else -> "KADENCA OK ✓" }
+            tCue.text = when (cue) {
+                -2 -> "pedaliraj…"
+                -1 -> "VRTI HITREJE"
+                3 -> "VRTI POČASNEJE (utrip visok)"
+                1 -> "VRTI POČASNEJE"
+                else -> "KADENCA OK ✓"
+            }
         }
         val status = when {
             session.paused -> "PAVZA"
@@ -229,7 +247,7 @@ class TrainingActivity : Activity() {
         // diagnostic trace of what the screen shows (every 5 s)
         if (e - lastTrace >= 5) {
             lastTrace = e
-            si.uzorcic.trenazer.ble.BleLog.line("ui t=$e pow=$power target=${session.targetW} cad=${if (has) Math.round(cadEma) else -1} range=${seg.cadLo}-${seg.cadHi} barDev=${Math.round(dev)} lvl=$lvl")
+            si.uzorcic.trenazer.ble.BleLog.line("ui t=$e pow=$power target=${session.targetW} cad=${if (has) Math.round(cadEma) else -1} range=${cadLo}-${cadHi} barDev=${Math.round(dev)} lvl=$lvl")
         }
     }
 

@@ -51,7 +51,11 @@ class WorkoutTest {
         val w = WorkoutGenerator.generate(30, Intensity.ZMERNA)
         assertEquals(0, w.indexAt(0))
         assertEquals(0.45f, w.pctAt(0f), 1e-4f)
-        assertEquals(0.62f, w.pctAt(w.segments[0].durationSec - 0.001f), 1e-3f)
+        // The last 15 s of a block blend into the next, so the junction is continuous.
+        val tJoin = w.segments[0].durationSec.toFloat()
+        assertEquals(w.segments[1].startPct, w.pctAt(tJoin), 1e-3f)
+        val before = tJoin - Workout.RAMP_SEC - 1f
+        if (before > 0) assertTrue(Math.abs(w.pctAt(before) - w.segments[1].startPct) > 0.01f)
         assertEquals(w.segments.size - 1, w.indexAt(w.totalSec + 10))
         for (i in w.segments.indices) assertEquals(i, w.indexAt(w.startOf(i)))
     }
@@ -65,5 +69,16 @@ class WorkoutTest {
     @Test fun zones() {
         assertEquals(111..130, HrZones.range(2, 185))
         assertEquals(167..185, HrZones.range(5, 185))
+    }
+
+    @Test fun segmentJoinsAreRamped() {
+        val w = Workout(listOf(
+            Segment("A", 60, 0.90f, 0.90f, 85, 95),
+            Segment("B", 60, 0.50f, 0.50f, 85, 95)
+        ))
+        assertEquals(0.90f, w.pctAt(40f), 1e-3f)
+        val mid = w.pctAt(60f - Workout.RAMP_SEC / 2f)
+        assertTrue("mid ramp $mid", mid in 0.60f..0.80f)
+        assertEquals(0.50f, w.pctAt(60f), 1e-3f)
     }
 }

@@ -14,7 +14,9 @@ class TrainingSession(
     val hrMode = hrRange != null
     val hrCtl: HrController? = hrRange?.let {
         val firstHr = workout.segments.firstOrNull { s -> s.hrControlled }
-        HrController(it.first, it.last, (firstHr?.startPct ?: 0.65f) * ftp, 0.35f * ftp, 1.25f * ftp)
+        val nominal = (firstHr?.startPct ?: 0.65f) * ftp
+        val floor = HrController.FLOOR_PCT * ftp
+        HrController(it.first, it.last, nominal, floor, 1.25f * ftp, nominalW = nominal)
     }
     private val assist = CadenceAssist()
 
@@ -52,6 +54,11 @@ class TrainingSession(
     val segRemaining: Int get() = (workout.startOf(segIndex) + segment.durationSec - elapsed.toInt()).coerceAtLeast(0)
     val remaining: Int get() = (workout.totalSec - elapsed.toInt()).coerceAtLeast(0)
     val nextSegment: Segment? get() = workout.segments.getOrNull(segIndex + 1)
+
+    /** Effective cadence range: HR cue (75–85 when above the zone) overrides the segment. */
+    val cadLo: Int get() = hrCtl?.let { if (segment.hrControlled) it.cadLo else segment.cadLo } ?: segment.cadLo
+    val cadHi: Int get() = hrCtl?.let { if (segment.hrControlled) it.cadHi else segment.cadHi } ?: segment.cadHi
+    val cadTarget: Int get() = (cadLo + cadHi) / 2
 
     val inWarmup: Boolean get() = !finished && segment.warmup
 
@@ -112,10 +119,13 @@ class TrainingSession(
         val seg = segment
         val ctl = hrCtl
         if (seg.hrControlled && ctl != null) {
-            if (!hrStarted) { ctl.reset(seg.startPct * ftp); hrStarted = true }
+            // Start from the power already being ridden (end of warm-up), never jump to startPct.
+            if (!hrStarted) { ctl.reset(workout.pctAt(elapsed) * ftp); hrStarted = true }
             ctl.update(hr, dt)
         }
-        val f = if (cadenceAssist) assist.update(cadence, seg.cadLo, dt) else 1f
+        // In HR mode the HR controller owns power; cadence assist would fight it and can trap watts low.
+        val cadLo = cadLo
+        val f = if (cadenceAssist && !hrMode) assist.update(cadence, cadLo, dt) else 1f
         targetW = Math.round(plannedW() * f)
     }
 

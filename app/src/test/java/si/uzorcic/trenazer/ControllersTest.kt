@@ -6,15 +6,49 @@ import si.uzorcic.trenazer.core.*
 
 class ControllersTest {
     @Test fun hrControllerRateLimitedAndClamped() {
-        val c = HrController(120, 135, 150f, 70f, 250f)
+        val c = HrController(120, 135, 150f, 100f, 250f, nominalW = 150f)
         // HR far below zone for 10 s -> at most +5 W
         repeat(10) { c.update(90, 1f) }
         assertEquals(155f, c.powerW, 0.01f)
-        // HR far above -> fast down, but clamped at min
+        // First 30 s above the zone: cadence cue only, watts hold
+        val held = c.powerW
+        repeat(29) { c.update(180, 1f) }
+        assertEquals(held, c.powerW, 0.01f)
+        assertTrue(c.cueLowCadence)
+        assertEquals(75, c.cadLo)
+        // After the cue window, power drops, clamped at the floor
         repeat(1000) { c.update(180, 1f) }
-        assertEquals(70f, c.powerW, 0.01f)
+        assertEquals(100f, c.powerW, 0.01f)
         // no HR -> hold
         val p = c.powerW; c.update(-1, 1f); assertEquals(p, c.powerW, 0f)
+    }
+
+    @Test fun hrControllerClimbsBackFromFloorInZone() {
+        // The 53 W bug: after a cut to the floor, mid-zone HR must not pin watts at the floor.
+        val c = HrController(120, 140, 53f, 100f, 250f, nominalW = 150f)
+        c.reset(53f) // even if somehow below the floor, reset coerces up
+        assertEquals(100f, c.powerW, 0.01f)
+        // HR in the lower half of the zone (122) -> climb toward nominal
+        repeat(60) { c.update(122, 1f) }
+        assertTrue("power should climb, was ${c.powerW}", c.powerW >= 125f)
+        // Mid-zone but still below nominal: keep climbing slowly
+        val mid = c.powerW
+        repeat(40) { c.update(130, 1f) }
+        assertTrue("still climbing toward nominal from $mid to ${c.powerW}", c.powerW > mid + 5f)
+    }
+
+    @Test fun hrControllerCadenceCueThenCutThenRestore() {
+        val c = HrController(120, 140, 150f, 100f, 250f, nominalW = 150f)
+        repeat(5) { c.update(150, 1f) }
+        assertTrue(c.cueLowCadence)
+        assertEquals(75, c.cadLo); assertEquals(85, c.cadHi)
+        assertEquals(150f, c.powerW, 0.01f) // still holding
+        repeat(30) { c.update(150, 1f) }
+        assertTrue(c.powerW < 150f) // now cutting
+        // Back in the zone for 8 s -> cue returns to 85–95
+        repeat(10) { c.update(128, 1f) }
+        assertFalse(c.cueLowCadence)
+        assertEquals(85, c.cadLo); assertEquals(95, c.cadHi)
     }
 
     /** Simple first-order HR plant: HR -> 60 + 0.5*P with 40 s time constant. Controller should settle in zone. */
@@ -101,6 +135,10 @@ class DynamicWarmupTest {
         val w = WorkoutGenerator.generate(45, Intensity.LAHKA)
         val cut = w.endWarmupAt(60)
         assertEquals(60, cut.warmupSec)
-        assertEquals(w.pctAt(59.9f), cut.pctAt(59.9f), 1e-3f)
+        // The cut warm-up block ends at the intensity that was planned at t=60.
+        val lastWu = cut.segments.last { it.warmup }
+        assertEquals(w.segments[0].pctAt(60f), lastWu.endPct, 1e-3f)
+        // Well before the 15 s join, the profile is unchanged.
+        assertEquals(w.pctAt(40f), cut.pctAt(40f), 1e-3f)
     }
 }
