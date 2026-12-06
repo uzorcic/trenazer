@@ -22,8 +22,9 @@ Potrebno: JDK 17 in Android SDK (platform 34, build-tools 34). `./gradlew testDe
    ali – če je merilnik utripa povezan – **srčno cono** Z1–Z5.
 3. **Začni trening.** Aplikacija nastavlja moč trenažerja (ERG) po načrtu in predpisuje kadenco.
    Vodoravni indikator kaže odstopanje kadence: levo (−) prepočasi, desno (+) prehitro; zeleno = v predpisanem
-   območju (±3 rpm), rumeno ≤ 8 rpm, rdeče več. Graf spodaj kaže celoten trening (čas × intenzivnost),
-   preteklost (izmerjena moč belo, utrip rdeče) in prihodnost.
+   območju (±3 rpm), rumeno ≤ 8 rpm, rdeče več. Na začetnem zaslonu graf kaže samo načrtovano intenziteto.
+   Med treningom sta na telefonu v eni vrsti načrt ter zglajena kadenca (belo) in utrip (rdeče, skala desno);
+   na tablici (najkrajša stran zaslona ≥ 600 dp) sta grafa v dveh vrstah. Gumbi so vedno nad grafom.
 
 ## Struktura treningov
 **Ogrevanje** se prilagaja dolžini in intenzivnosti: osnova 7 min (Lahka, Z1–Z2), Zmerna / Z3–Z4 9 min,
@@ -58,6 +59,11 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 # skriti demo (simulirani senzorji): dolg pritisk na naslov "Trenažer" ali
 adb shell am start -n si.uzorcic.trenazer/.ui.MainActivity -e demo 1 [-e speed 30] [-e hr 1]
 ```
+
+## 1.2.1
+- Telefon ali tablica se določi po najkrajši stranici zaslona (smallestScreenWidthDp ≥ 600 dp ≈ 7"), ne po usmerjenosti ali številu pikslov. Na telefonu (npr. Redmi Note 4, 360 dp) je med treningom en graf: načrt, čez njega zglajena kadenca in utrip. Na tablici sta grafa v dveh vrstah.
+- Vsi gumbi nad grafom so enako visoki (44 dp): Pavza, Konec, +1 min in Končaj ogrevanje; graf jih ne prekriva.
+- Na začetnem zaslonu je viden samo potek treninga (intenziteta), brez grafa utripa in kadence.
 
 ## 1.2.0
 - V srčnem načinu ob previsokem utripu najprej predlaga nižjo kadenco (75–85), watte zniža šele po 30 s, če utrip ne pade. Ko je utrip spet v coni, je cilj spet 85–95.

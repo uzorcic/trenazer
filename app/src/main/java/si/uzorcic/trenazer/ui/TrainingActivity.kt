@@ -18,6 +18,7 @@ import si.uzorcic.trenazer.R
 import si.uzorcic.trenazer.ble.BleHub
 import si.uzorcic.trenazer.ble.LinkState
 import si.uzorcic.trenazer.ble.Live
+import si.uzorcic.trenazer.core.ChartLayout
 import si.uzorcic.trenazer.core.*
 
 /**
@@ -78,6 +79,7 @@ class TrainingActivity : Activity() {
         session = TrainingSession(workout, ftp, range)
 
         chart = findViewById(R.id.chart); bar = findViewById(R.id.bar)
+        chart.setKind(ChartLayout.trainingKind(resources.configuration.smallestScreenWidthDp))
         tElapsed = findViewById(R.id.tElapsed); tRemain = findViewById(R.id.tRemain)
         tSegName = findViewById(R.id.tSegName); tSegLeft = findViewById(R.id.tSegLeft); tNext = findViewById(R.id.tNext)
         tPower = findViewById(R.id.tPower); tPowerTarget = findViewById(R.id.tPowerTarget)

@@ -11,8 +11,8 @@ android {
         minSdk = 21
         // Android 9 phone; targeting 28 keeps the classic BLE permission model (location for scan).
         targetSdk = 28
-        versionCode = 7
-        versionName = "1.2.0"
+        versionCode = 8
+        versionName = "1.2.1"
     }
     buildTypes {
         release {

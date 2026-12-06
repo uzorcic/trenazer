@@ -6,6 +6,7 @@ import android.util.AttributeSet
 import android.view.View
 import si.uzorcic.trenazer.core.MovingAverage
 import si.uzorcic.trenazer.core.TrainingSession
+import si.uzorcic.trenazer.core.ChartLayout
 import si.uzorcic.trenazer.core.Workout
 
 /**
@@ -18,6 +19,7 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
     private var workout: Workout? = null
     private var ftp = 200
     private var session: TrainingSession? = null
+    private var kind = ChartLayout.KIND_COMBINED
     private var hrLo = 0
     private var hrHi = 0
 
@@ -78,6 +80,14 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         if (bits and 16 != 0) { fill.isAntiAlias = false; cadLine.isAntiAlias = false; hrLine.isAntiAlias = false; cursorHead.isAntiAlias = false }
     }
 
+    fun setKind(k: Int) {
+        if (k == kind) return
+        kind = k
+        drawnCount = 0
+        if (width > 0) { renderBase(); clearOverlay(); appendSamples() }
+        invalidate()
+    }
+
     fun setWorkout(w: Workout, ftp: Int, hrZone: IntRange? = null) {
         workout = w; this.ftp = ftp
         hrLo = hrZone?.first ?: 0; hrHi = hrZone?.last ?: 0
@@ -113,11 +123,19 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
     private fun layoutPanes() {
         val top = padT
         val bot = height - padB
-        val usable = (bot - top - gap).coerceAtLeast(8f)
-        intTop = top
-        intBot = top + usable * 0.42f
-        trTop = intBot + gap
-        trBot = bot
+        if (kind == ChartLayout.KIND_SPLIT) {
+            val usable = (bot - top - gap).coerceAtLeast(8f)
+            intTop = top
+            intBot = top + usable * 0.42f
+            trTop = intBot + gap
+            trBot = bot
+        } else {
+            // Phone training (combined) and the start-screen preview (intensity only): one pane.
+            intTop = top
+            intBot = bot
+            trTop = top
+            trBot = bot
+        }
     }
 
     private fun renderBase() {
@@ -136,51 +154,54 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
             labels.add(txt); lp.add(x); lp.add(y); labelPaints.add(p)
         }
 
-        // Intensity horizontal grid + watt labels (left)
-        val gStep = if ((intBot - intTop) / maxPct * 0.25f >= 14 * dp) 0.25f else 0.5f
-        var p = gStep
-        while (p < maxPct) {
-            val y = yInt(p)
-            addGridH(y, padL, width - padR)
-            addLbl("${Math.round(p * ftp)}", 2 * dp, y + 4 * dp, labelW)
-            p += gStep
+        // Scales depend on kind: start screen is intensity-only; phone training overlays cad/HR
+        // in one pane (cadence left, HR right); tablet keeps a separate lower pane.
+        val traces = kind != ChartLayout.KIND_INTENSITY
+        if (kind != ChartLayout.KIND_COMBINED) {
+            val gStep = if ((intBot - intTop) / maxPct * 0.25f >= 14 * dp) 0.25f else 0.5f
+            var p = gStep
+            while (p < maxPct) {
+                val y = yInt(p)
+                addGridH(y, padL, width - padR)
+                addLbl("${Math.round(p * ftp)}", 2 * dp, y + 4 * dp, labelW)
+                p += gStep
+            }
+            addLbl("W", 2 * dp, intTop - 2 * dp, paneTitle)
         }
-        addLbl("W", 2 * dp, intTop - 2 * dp, paneTitle)
         addLbl("intenziteta", padL + 4 * dp, intTop - 2 * dp, paneTitle)
 
-        // Cadence grid + labels (left of lower pane)
-        var cad = 60
-        while (cad <= 110) {
-            val y = yCad(cad.toFloat())
-            addGridH(y, padL, width - padR)
-            addLbl("$cad", 2 * dp, y + 4 * dp, labelCad)
-            cad += 20
-        }
-        addLbl("rpm", 2 * dp, trTop - 2 * dp, paneTitle)
-        addLbl("kadenca", padL + 4 * dp, trTop - 2 * dp, paneTitle)
-
-        // HR labels on the right (red)
-        var h = 60
-        val hrStep = if (hrMax - hrMin > 120) 40 else 20
-        while (h < hrMax) {
-            val y = yHr(h.toFloat())
-            if (y in trTop..trBot) {
-                val txt = "$h"
-                addLbl(txt, width - padR + 4 * dp, y + 4 * dp, labelHr)
+        if (traces) {
+            var cad = 60
+            while (cad <= 110) {
+                val y = yCad(cad.toFloat())
+                addGridH(y, padL, width - padR)
+                addLbl("$cad", 2 * dp, y + 4 * dp, labelCad)
+                cad += 20
             }
-            h += hrStep
-        }
-        val hrTitle = "utrip"
-        addLbl(hrTitle, width - padR + 4 * dp, trTop - 2 * dp, labelHr)
+            addLbl("rpm", 2 * dp, trTop - 2 * dp, paneTitle)
+            if (kind == ChartLayout.KIND_SPLIT) addLbl("kadenca", padL + 4 * dp, trTop - 2 * dp, paneTitle)
 
-        // Time grid (both panes) + labels at the bottom
+            var h = 60
+            val hrStep = if (hrMax - hrMin > 120) 40 else 20
+            while (h < hrMax) {
+                val y = yHr(h.toFloat())
+                if (y in trTop..trBot) {
+                    addLbl("$h", width - padR + 4 * dp, y + 4 * dp, labelHr)
+                }
+                h += hrStep
+            }
+            addLbl("utrip", width - padR + 4 * dp, trTop - 2 * dp, labelHr)
+        }
+
         val totalMin = total / 60
         val step = when { totalMin <= 30 -> 5; totalMin <= 75 -> 10; else -> 15 }
         var m = 0
         while (m <= totalMin) {
             val x = xOf(m * 60f, total)
             gridList.add(x); gridList.add(intTop); gridList.add(x); gridList.add(intBot)
-            gridList.add(x); gridList.add(trTop); gridList.add(x); gridList.add(trBot)
+            if (kind == ChartLayout.KIND_SPLIT) {
+                gridList.add(x); gridList.add(trTop); gridList.add(x); gridList.add(trBot)
+            }
             val txt = "$m′"
             val tw = labelW.measureText(txt)
             addLbl(txt, (x - tw / 2).coerceIn(0f, width - tw), height - 5 * dp, labelW)
@@ -189,7 +210,8 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         gridPts = gridList.toFloatArray(); nGrid = gridPts.size
         labelPos = lp.toFloatArray()
 
-        if (hrHi > 0) { bandTop = yHr(hrHi.toFloat()); bandBottom = yHr(hrLo.toFloat()) }
+        if (traces && hrHi > 0) { bandTop = yHr(hrHi.toFloat()); bandBottom = yHr(hrLo.toFloat()) }
+        else { bandTop = 0f; bandBottom = 0f }
 
         // Planned intensity: one path per segment, top edge follows pctAt (includes 15 s joins).
         fillPaths.clear(); fillColors.clear()
@@ -218,7 +240,7 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         var i = 0
         while (i < fillPaths.size) { fill.color = fillColors[i]; c.drawPath(fillPaths[i], fill); i++ }
         if (nGrid > 0) c.drawLines(gridPts, 0, nGrid, grid)
-        c.drawLine(padL, intBot + gap / 2, width - padR, intBot + gap / 2, divider)
+        if (kind == ChartLayout.KIND_SPLIT) c.drawLine(padL, intBot + gap / 2, width - padR, intBot + gap / 2, divider)
         i = 0
         while (i < labels.size) { c.drawText(labels[i], labelPos[i * 2], labelPos[i * 2 + 1], labelPaints[i]); i++ }
     }
@@ -265,12 +287,15 @@ class ProfileChartView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         val s = session
         if (s != null && width > 0) {
             val x = xOf(s.elapsed, s.workout.totalSec)
+            val traces = kind != ChartLayout.KIND_INTENSITY
             c.drawRect(padL, intTop, x, intBot, pastDim)
-            c.drawRect(padL, trTop, x, trBot, pastDim)
-            if (hwN > 0) c.drawLines(hw, 0, hwN, hrLine)
-            if (cwN > 0) c.drawLines(cw, 0, cwN, cadLine)
+            if (kind == ChartLayout.KIND_SPLIT) c.drawRect(padL, trTop, x, trBot, pastDim)
+            if (traces) {
+                if (hwN > 0) c.drawLines(hw, 0, hwN, hrLine)
+                if (cwN > 0) c.drawLines(cw, 0, cwN, cadLine)
+            }
             c.drawLine(x, intTop, x, intBot, cursor)
-            c.drawLine(x, trTop, x, trBot, cursor)
+            if (kind == ChartLayout.KIND_SPLIT) c.drawLine(x, trTop, x, trBot, cursor)
             c.drawCircle(x, yInt(s.targetW.toFloat() / ftp), 5 * dp, cursorHead)
         }
     }

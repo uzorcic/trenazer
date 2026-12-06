@@ -25,6 +25,7 @@ import si.uzorcic.trenazer.ble.BleHub
 import si.uzorcic.trenazer.ble.LinkState
 import si.uzorcic.trenazer.ble.Live
 import si.uzorcic.trenazer.ble.ScanItem
+import si.uzorcic.trenazer.core.ChartLayout
 import si.uzorcic.trenazer.core.HrZones
 import si.uzorcic.trenazer.core.Intensity
 import si.uzorcic.trenazer.core.WorkoutGenerator
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
         trainerStatus = findViewById(R.id.trainerStatus)
         hrStatus = findViewById(R.id.hrStatus)
         preview = findViewById(R.id.preview)
+        preview.setKind(ChartLayout.KIND_INTENSITY)
         desc = findViewById(R.id.desc)
         modeHr = findViewById(R.id.modeHr)
         zoneGroup = findViewById(R.id.zone)
